@@ -79,3 +79,29 @@ test('keeps connected steps when a version 2 project moves to a new path', async
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('keeps version 1 for ordinary projects and refuses connected data in legacy JSON', async () => {
+  const { owner, slide } = projectWithScene();
+  const reopened = new ProjectOwner();
+  const directory = await mkdtemp(join(tmpdir(), 'prezi-connected-legacy-'));
+  try {
+    const archive = join(directory, 'ordinary.prezi');
+    const legacy = join(directory, 'connected.prezi.json');
+    expect(await owner.save(archive)).toMatchObject({ ok: true });
+    expect(await manifest(archive)).toMatchObject({ version: 1 });
+    expect(await reopened.open(archive, 0)).toMatchObject({ ok: true });
+    expect(
+      owner.edit({
+        requestId: 'add-stage',
+        expectedRevision: 1,
+        label: 'Set connected steps',
+        operations: [{ type: 'setStageSteps', slideId: slide.id, steps: connectedSteps() }],
+      }),
+    ).toMatchObject({ ok: true });
+    expect(await owner.save(legacy)).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+  } finally {
+    await owner.dispose();
+    await reopened.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
