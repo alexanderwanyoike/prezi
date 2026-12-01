@@ -13,11 +13,13 @@ import {
 } from './scene-definition';
 import { textScenePropsSchema } from './text-scene';
 import { mediaPatchSchema, mediaSchema } from './media';
+import { connectedStageSchema, connectedStepsSchema } from './connected-stage';
 
 export const slideSchema = textScenePropsSchema.extend({
   id: z.uuid(),
   scene: sceneInstanceSchema.nullable().optional(),
   media: mediaSchema.nullable().optional(),
+  stage: connectedStageSchema.optional(),
 });
 export const projectSchema = z
   .object({
@@ -64,7 +66,11 @@ export const projectSchema = z
           code: 'custom',
           message: 'A process diagram supports at most six stages.',
         });
-      if (!slide.scene) return;
+      if (!slide.scene) {
+        if (slide.stage)
+          context.addIssue({ code: 'custom', message: 'A connected stage needs a custom scene.' });
+        return;
+      }
       const definition = project.scenes?.[slide.scene.definitionId];
       if (!definition || !validSceneValues(definition, slide.scene.properties))
         context.addIssue({
@@ -75,6 +81,10 @@ export const projectSchema = z
   });
 export type Slide = z.infer<typeof slideSchema>;
 export type Project = z.infer<typeof projectSchema>;
+
+export function projectArchiveVersion(project: Project): 1 | 2 {
+  return project.slides.some((slide) => slide.stage !== undefined) ? 2 : 1;
+}
 export interface ProjectSnapshot {
   sourceCatalogId: string;
   project: Project;
@@ -120,9 +130,14 @@ export const editRequestSchema = z.object({
           patch: sceneValuesSchema,
         }),
         z.object({
+          type: z.literal('setStageSteps'),
+          slideId: z.uuid(),
+          steps: connectedStepsSchema.nullable(),
+        }),
+        z.object({
           type: z.literal('updateSlide'),
           slideId: z.uuid(),
-          patch: slideSchema.omit({ id: true }).partial(),
+          patch: slideSchema.omit({ id: true, stage: true }).partial(),
         }),
         z.object({
           type: z.literal('updateMedia'),
@@ -131,7 +146,7 @@ export const editRequestSchema = z.object({
         }),
         z.object({
           type: z.literal('addSlide'),
-          slide: slideSchema,
+          slide: slideSchema.omit({ stage: true }),
           index: z.number().int().nonnegative(),
         }),
         z.object({ type: z.literal('duplicateSlide'), slideId: z.uuid(), newId: z.uuid() }),

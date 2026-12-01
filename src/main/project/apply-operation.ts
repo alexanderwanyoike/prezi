@@ -88,6 +88,15 @@ export function applyOperation(project: Project, operation: EditOperation): Resu
           scene: { ...slide.scene, properties: { ...slide.scene.properties, ...operation.patch } },
         };
         break;
+      case 'setStageSteps': {
+        if (!slide.scene)
+          return failure('INVALID_INPUT', 'A connected stage needs a custom scene.');
+        const updated = { ...slide };
+        if (operation.steps) updated.stage = { ...slide.stage, steps: operation.steps };
+        else delete updated.stage;
+        slides[index] = updated;
+        break;
+      }
       case 'updateSlide': {
         const updated = slideSchema.safeParse({ ...slide, ...operation.patch });
         if (!updated.success) return failure('INVALID_INPUT', 'The slide properties are invalid.');
