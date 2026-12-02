@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { resolve } from 'node:path';
+import { writeFile } from 'node:fs/promises';
 import { z } from 'zod';
 import { openConnectedScene } from './connected-scene';
 
@@ -18,11 +19,29 @@ test('makes and adjusts a voice proposal through real MCP without changing the p
     process.env.PREZI_TEST_WHISPER !== '1',
     'Requires the local verified Whisper installation',
   );
-  test.setTimeout(60000);
+  test.setTimeout(90000);
+  const openingId = crypto.randomUUID();
+  const firstStep = crypto.randomUUID();
+  const secondStep = crypto.randomUUID();
+  const steps = [
+    { id: openingId, name: 'Opening', camera: { x: 0, y: 0, zoom: 1 }, moveMs: 0 },
+    { id: firstStep, name: 'First', camera: { x: 300, y: 0, zoom: 1 }, moveMs: 200 },
+    { id: secondStep, name: 'Second', camera: { x: 600, y: 0, zoom: 1 }, moveMs: 200 },
+  ];
+  const source = `import {useStep} from 'prezi';
+import {AbsoluteFill,useCurrentFrame} from 'remotion';
+export default function Scene(){
+  const first=useStep(${JSON.stringify(firstStep)});
+  const second=useStep(${JSON.stringify(secondStep)});
+  const frame=useCurrentFrame();
+  const text=second!==null?'Second':first!==null?'First':'Opening';
+  const color=second!==null?'#30307c':first!==null?'#307c30':'#7c3030';
+  return <AbsoluteFill style={{backgroundColor:color,color:'white',fontSize:72,padding:88}}>{text} / frame {frame}</AbsoluteFill>;
+}`;
   const { desktop, client, page, slideId, revision, close } = await openConnectedScene(
     test.info().outputPath('profile'),
-    'export default function Scene(){return null;}',
-    [{ id: crypto.randomUUID(), name: 'Opening', camera: { x: 0, y: 0, zoom: 1 }, moveMs: 0 }],
+    source,
+    steps,
   );
   try {
     expect((await client.listTools()).tools.map(({ name }) => name)).toContain(
@@ -137,6 +156,114 @@ test('makes and adjusts a voice proposal through real MCP without changing the p
           project: { slides: [{ stage: { phrases: adjusted } }] },
         },
       });
+    expect((await client.listTools()).tools.map(({ name }) => name)).toContain(
+      'read_voice_timeline',
+    );
+    const approvedRevision = second.revision + 1;
+    const timeline = (expectedRevision: number) =>
+      client.callTool({ name: 'read_voice_timeline', arguments: { slideId, expectedRevision } });
+    expect((await timeline(approvedRevision)).structuredContent).toMatchObject({
+      result: {
+        ok: true,
+        value: { problems: [{ code: 'MISSING_LINK' }, { code: 'MISSING_LINK' }] },
+      },
+    });
+    const badId = 'preview:missing-links';
+    const preview = (requestId: string, expectedRevision: number, voiceTimeMs: number) =>
+      client.callTool({
+        name: 'capture_preview',
+        arguments: { requestId, expectedRevision, slideId, voiceTimeMs },
+      });
+    expect((await preview(badId, approvedRevision, 500)).structuredContent).toMatchObject({
+      result: { ok: true },
+    });
+    await expect
+      .poll(
+        async () =>
+          (await client.callTool({ name: 'read_job', arguments: { jobId: badId } }))
+            .structuredContent,
+      )
+      .toMatchObject({
+        result: { ok: true, value: { state: 'failed', error: { code: 'INVALID_INPUT' } } },
+      });
+    const [firstPhrase, secondPhrase] = adjusted;
+    if (!firstPhrase || !secondPhrase) throw new Error('Missing phrase');
+    const links = [
+      { stepId: firstStep, phraseId: firstPhrase.id, wordPosition: 1 },
+      { stepId: secondStep, phraseId: secondPhrase.id, wordPosition: 4 },
+    ];
+    const input = {
+      requestId: 'link-steps',
+      expectedRevision: approvedRevision,
+      label: 'Link words',
+      operations: [{ type: 'setStageLinks', slideId, links }],
+    };
+    const linked = await client.callTool({ name: 'edit_project', arguments: input });
+    expect(linked.structuredContent).toMatchObject({
+      result: { ok: true, value: { revision: approvedRevision + 1 } },
+    });
+    expect(
+      (await client.callTool({ name: 'edit_project', arguments: input })).structuredContent,
+    ).toEqual(linked.structuredContent);
+    expect((await timeline(approvedRevision + 1)).structuredContent).toMatchObject({
+      result: {
+        ok: true,
+        value: {
+          problems: [],
+          starts: [
+            { stepId: openingId, startMs: 0 },
+            { stepId: firstStep, startMs: 130 },
+            { stepId: secondStep, startMs: 1560 },
+          ],
+        },
+      },
+    });
+    const capture = async (
+      voiceTimeMs: number,
+      stepId: string,
+      file: string,
+      expected: number[],
+    ) => {
+      const jobId = `preview:${crypto.randomUUID()}`;
+      expect(
+        (await preview(jobId, approvedRevision + 1, voiceTimeMs)).structuredContent,
+      ).toMatchObject({ result: { ok: true } });
+      await expect
+        .poll(
+          async () =>
+            (await client.callTool({ name: 'read_job', arguments: { jobId } })).structuredContent,
+          { timeout: 12000 },
+        )
+        .toMatchObject({
+          result: {
+            ok: true,
+            value: {
+              state: 'complete',
+              stepId,
+              voiceTimeMs,
+              frame: Math.floor((voiceTimeMs * 30) / 1000),
+            },
+          },
+        });
+      const response = await client.callTool({ name: 'read_preview', arguments: { jobId } });
+      const image = z
+        .object({ type: z.literal('image'), data: z.string() })
+        .parse(response.content[0]);
+      await writeFile(test.info().outputPath(file), Buffer.from(image.data, 'base64'));
+      const rgb = await desktop.evaluate(({ nativeImage }, data) => {
+        const decoded = nativeImage.createFromBuffer(Buffer.from(data, 'base64'));
+        const pixel = decoded.toBitmap();
+        const { width, height } = decoded.getSize();
+        const offset = (Math.floor(height / 2) * width + Math.floor(width / 2)) * 4;
+        return [pixel[offset + 2], pixel[offset + 1], pixel[offset]];
+      }, image.data);
+      rgb.forEach((channel, index) =>
+        expect(Math.abs((channel ?? -1) - (expected[index] ?? 0))).toBeLessThan(6),
+      );
+    };
+    await capture(0, openingId, 'voice-opening.jpg', [124, 48, 48]);
+    await capture(500, firstStep, 'voice-first.jpg', [48, 124, 48]);
+    await capture(2000, secondStep, 'voice-second.jpg', [48, 48, 124]);
   } finally {
     await close();
   }
