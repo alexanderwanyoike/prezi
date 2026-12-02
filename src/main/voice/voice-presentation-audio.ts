@@ -28,7 +28,7 @@ export class VoicePresentationAudio {
     private readonly owner: ProjectOwner,
     private readonly work: MediaWork,
   ) {
-    let revision = owner.snapshot().revision;
+    let { revision } = owner.snapshot();
     this.unsubscribe = owner.subscribe((snapshot) => {
       if (snapshot.revision === revision) return;
       revision = snapshot.revision;

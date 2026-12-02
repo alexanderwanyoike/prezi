@@ -33,6 +33,17 @@ interface SceneProps extends Record<string, unknown> {
 interface TrackedSceneProps extends SceneProps {
   sceneComponent: ComponentType<SceneProps>;
 }
+const moduleSchema = z.object({
+  default: z.custom<ComponentType<SceneProps>>((value) => typeof value === 'function'),
+});
+function emit(event: RuntimeEvent): void {
+  window.parent.postMessage(event, '*');
+}
+function failed(message: string): void {
+  document.documentElement.dataset.state = 'error';
+  document.documentElement.dataset.error = message.slice(0, 2000);
+  emit({ type: 'prezi:status', state: 'error', message: message.slice(0, 2000) });
+}
 function TrackedScene({ sceneComponent: Scene, ...props }: TrackedSceneProps): React.JSX.Element {
   const frame = useCurrentFrame();
   const {
@@ -52,22 +63,13 @@ function TrackedScene({ sceneComponent: Scene, ...props }: TrackedSceneProps): R
           src={stage.voice.url}
           acceptableTimeShiftInSeconds={0.08}
           pauseWhenBuffering
-          onError={() => failed('The approved voice audio could not play.')}
+          onError={() => {
+            failed('The approved voice audio could not play.');
+          }}
         />
       )}
     </>
   );
-}
-const moduleSchema = z.object({
-  default: z.custom<ComponentType<SceneProps>>((value) => typeof value === 'function'),
-});
-function emit(event: RuntimeEvent): void {
-  window.parent.postMessage(event, '*');
-}
-function failed(message: string): void {
-  document.documentElement.dataset.state = 'error';
-  document.documentElement.dataset.error = message.slice(0, 2000);
-  emit({ type: 'prezi:status', state: 'error', message: message.slice(0, 2000) });
 }
 function sceneError({ error }: { error: Error }): React.JSX.Element {
   failed(error.message);
