@@ -45,7 +45,7 @@ test('installs one immutable transcript after a job and restores it from an arch
     expect((await reopened.open(moved, 0)).ok).toBe(true);
     expect(await reopened.readTranscript(takeId)).toEqual({ ok: true, value: words });
   } finally {
-    jobs.dispose();
+    await jobs.dispose();
     await owner.dispose();
     await reopened.dispose();
     await rm(dir, { recursive: true, force: true });
@@ -99,7 +99,7 @@ test('does not commit a cancelled or stale transcription', async () => {
     expect((await owner.readTranscript(takeId)).ok).toBe(false);
     expect(owner.snapshot().revision).toBe(2);
   } finally {
-    jobs.dispose();
+    await jobs.dispose();
     await owner.dispose();
     await rm(dir, { recursive: true, force: true });
   }
