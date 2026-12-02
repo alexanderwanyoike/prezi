@@ -61,24 +61,41 @@ export function voiceTimeline(stage: ConnectedStage, word: WordLookup): VoiceTim
       problems.push({ stepId: step.id, code, message: `${step.name}: ${message}` });
     };
     const link = stage.links?.find(({ stepId }) => stepId === step.id);
-    if (!link) return problem('MISSING_LINK', 'No spoken word is linked.');
+    if (!link) {
+      problem('MISSING_LINK', 'No spoken word is linked.');
+      return;
+    }
     const item = offsets.get(link.phraseId);
-    if (!item) return problem('MISSING_PHRASE', 'The linked phrase is missing.');
+    if (!item) {
+      problem('MISSING_PHRASE', 'The linked phrase is missing.');
+      return;
+    }
     const spoken = word(item.phrase.takeId, link.wordPosition);
-    if (!spoken) return problem('MISSING_WORD', 'The linked word is missing.');
-    if (!includesSpokenWord(item.phrase, spoken))
-      return problem('CUT_WORD', 'The linked word was cut.');
-    if (link.needsCheck) return problem('NEEDS_CHECK', 'The link needs checking.');
+    if (!spoken) {
+      problem('MISSING_WORD', 'The linked word is missing.');
+      return;
+    }
+    if (!includesSpokenWord(item.phrase, spoken)) {
+      problem('CUT_WORD', 'The linked word was cut.');
+      return;
+    }
+    if (link.needsCheck) {
+      problem('NEEDS_CHECK', 'The link needs checking.');
+      return;
+    }
     const startMs = item.offset + spoken.startMs - item.phrase.startMs;
     const frame = Math.ceil((startMs * stageFps) / 1000);
     const previous = starts.at(-1);
-    if (!previous || startMs <= previous.startMs || frame <= previous.frame || frame >= frameCount)
-      return problem(
-        'STEP_ORDER',
-        'The step is not after the previous step on the voice timeline.',
-      );
+    if (
+      !previous ||
+      startMs <= previous.startMs ||
+      frame <= previous.frame ||
+      frame >= frameCount
+    ) {
+      problem('STEP_ORDER', 'The step is not after the previous step on the voice timeline.');
+      return;
+    }
     starts.push({ stepId: step.id, startMs, frame });
-    return undefined;
   });
   return { durationMs, frameCount, starts, problems };
 }

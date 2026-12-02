@@ -118,7 +118,7 @@ export function applyOperation(project: Project, operation: EditOperation): Resu
           );
         const updated = { ...slide };
         if (operation.steps) {
-          const steps = operation.steps;
+          const { steps } = operation;
           updated.stage = {
             ...slide.stage,
             steps,
@@ -135,7 +135,7 @@ export function applyOperation(project: Project, operation: EditOperation): Resu
         break;
       }
       case 'setStageLinks': {
-        const stage = slide.stage;
+        const { stage } = slide;
         if (!stage?.phrases)
           return failure('INVALID_INPUT', 'Approve a voice track before linking steps.');
         const valid = operation.links.every((link) => {

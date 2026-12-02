@@ -98,7 +98,7 @@ export const projectSchema = z
     });
     project.slides.forEach((slide) => {
       slide.stage?.links?.forEach((link) => {
-        const stage = slide.stage;
+        const { stage } = slide;
         const phrase = stage?.phrases?.find(({ id }) => id === link.phraseId);
         if (
           !stage?.steps.slice(1).some(({ id }) => id === link.stepId) ||

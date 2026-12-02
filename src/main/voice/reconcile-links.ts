@@ -15,9 +15,8 @@ export function reconcileVoiceLinks(
     const spoken = phrase && word(phrase.takeId, link.wordPosition);
     const needsCheck =
       link.needsCheck ||
-      !previous ||
       !phrase ||
-      previous.takeId !== phrase.takeId ||
+      previous?.takeId !== phrase.takeId ||
       !spoken ||
       !includesSpokenWord(phrase, spoken);
     return { ...link, needsCheck };
