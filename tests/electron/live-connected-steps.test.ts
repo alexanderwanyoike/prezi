@@ -16,7 +16,7 @@ export default function Scene() {
     <p>Third: <span id="third">{useStep(${JSON.stringify(steps[2]?.id)}) ?? 'Pending'}</span></p>
   </div>;
 }`;
-  const { page, revision, close } = await openConnectedScene(
+  const { page, client, revision, close } = await openConnectedScene(
     test.info().outputPath('profile'),
     source,
     steps,
@@ -39,6 +39,13 @@ export default function Scene() {
     expect(Number(await scene.locator('#second').textContent())).toBeLessThan(120);
     await page.keyboard.press('Space');
     await expect(scene.locator('#third')).not.toHaveText('Pending');
+    await expect
+      .poll(
+        async () => (await client.callTool({ name: 'read_view', arguments: {} })).structuredContent,
+      )
+      .toMatchObject({
+        result: { ok: true, value: { presentation: { stepId: steps[2]?.id } } },
+      });
     await page.keyboard.press('ArrowLeft');
     await expect(scene.locator('#third')).toHaveText('Pending');
     await expect
