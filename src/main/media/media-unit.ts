@@ -11,6 +11,7 @@ export function mediaUnitArgs(unit: string, memoryMb: number, timeoutMs: number)
     '--quiet',
     '--wait',
     '--pipe',
+    '--expand-environment=no',
     `--unit=${unit}`,
     `--property=MemoryMax=${String(memoryMb)}M`,
     '--property=MemorySwapMax=0',
