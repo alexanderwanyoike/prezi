@@ -6,6 +6,7 @@ import {
   NodeStreamableHTTPServerTransport,
 } from '@modelcontextprotocol/node';
 import { z } from 'zod';
+import type { TranscriptionJobs } from '../transcription/transcription-jobs';
 import type { SceneJobs } from '../source/scene-jobs';
 import type { PreviewJobs } from '../previews/preview-jobs';
 import type { TransitionJobs } from '../transitions/transition-jobs';
@@ -29,6 +30,7 @@ export async function startMcp(
   jobs?: SceneJobs,
   previews?: PreviewJobs,
   transitions?: TransitionJobs,
+  transcriptions?: TranscriptionJobs,
 ): Promise<Result<McpConnection>> {
   const credentials = await readToken(directory);
   if (!credentials.ok) return credentials;
@@ -61,7 +63,7 @@ export async function startMcp(
           response.writeHead(400).end(body.error.message);
           return;
         }
-        const mcp = createToolServer(owner, workspace, jobs, previews, transitions);
+        const mcp = createToolServer(owner, workspace, jobs, previews, transitions, transcriptions);
         const transport = new NodeStreamableHTTPServerTransport({
           sessionIdGenerator: undefined,
           enableJsonResponse: true,

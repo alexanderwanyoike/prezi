@@ -19,6 +19,8 @@ export class TranscriptionJobs {
 
   private readonly controllers = new Map<string, AbortController>();
 
+  private readonly running = new Set<Promise<void>>();
+
   constructor(
     private readonly owner: ProjectOwner,
     private readonly transcribe: Transcribe,
@@ -28,6 +30,8 @@ export class TranscriptionJobs {
     const parsed = transcriptionRequestSchema.safeParse(input);
     if (!parsed.success) return failure('INVALID_INPUT', 'The transcription request is invalid.');
     const request = parsed.data;
+    if (!request.requestId.startsWith('transcript:'))
+      return failure('INVALID_INPUT', 'Use a transcript: request ID.');
     const fingerprint = createHash('sha256').update(JSON.stringify(request)).digest('hex');
     const existing = this.records.get(request.requestId);
     if (existing)
@@ -47,7 +51,7 @@ export class TranscriptionJobs {
     const job: TranscriptionJob = { id: request.requestId, takeId: take.id, state: 'queued' };
     this.records.set(job.id, { fingerprint, job });
     this.controllers.set(job.id, controller);
-    void this.transcribe(path, take, controller.signal, () => {
+    const running = this.transcribe(path, take, controller.signal, () => {
       job.state = 'running';
     })
       .then(async (result) => {
@@ -76,6 +80,10 @@ export class TranscriptionJobs {
           if (oldest) this.records.delete(oldest);
         }
       });
+    this.running.add(running);
+    void running.finally(() => {
+      this.running.delete(running);
+    });
     return { ok: true, value: structuredClone(job) };
   }
 
@@ -92,9 +100,10 @@ export class TranscriptionJobs {
     return this.read(id);
   }
 
-  dispose(): void {
+  async dispose(): Promise<void> {
     this.controllers.forEach((controller) => {
       controller.abort();
     });
+    await Promise.allSettled(this.running);
   }
 }
