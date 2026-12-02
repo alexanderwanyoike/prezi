@@ -79,3 +79,30 @@ fs.writeFileSync(process.argv[1],JSON.stringify({pid:process.pid,childPid:worker
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test.skipIf(!linux)(
+  'passes a filename with special characters as one literal argument',
+  async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'prezi-literal-media-'));
+    const path = join(directory, 'voice ${PREZI_LITERAL_NAME}; (take & 1).txt');
+    try {
+      const { writeFile } = await import('node:fs/promises');
+      await writeFile(path, 'literal file');
+      const result = await runMediaTool(
+        {
+          command: process.execPath,
+          args: [
+            '-e',
+            "console.log(require('node:fs').readFileSync(process.argv[1],'utf8'))",
+            path,
+          ],
+          timeoutMs: 3000,
+        },
+        new AbortController().signal,
+      );
+      expect(result).toMatchObject({ ok: true, value: { stdout: 'literal file\n' } });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+);
