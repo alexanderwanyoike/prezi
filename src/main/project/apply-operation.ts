@@ -117,9 +117,48 @@ export function applyOperation(project: Project, operation: EditOperation): Resu
             'Undo the approved voice track before removing the stage.',
           );
         const updated = { ...slide };
-        if (operation.steps) updated.stage = { ...slide.stage, steps: operation.steps };
-        else delete updated.stage;
+        if (operation.steps) {
+          const steps = operation.steps;
+          updated.stage = {
+            ...slide.stage,
+            steps,
+            ...(slide.stage?.links
+              ? {
+                  links: slide.stage.links.filter((link) =>
+                    steps.slice(1).some(({ id }) => id === link.stepId),
+                  ),
+                }
+              : {}),
+          };
+        } else delete updated.stage;
         slides[index] = updated;
+        break;
+      }
+      case 'setStageLinks': {
+        const stage = slide.stage;
+        if (!stage?.phrases)
+          return failure('INVALID_INPUT', 'Approve a voice track before linking steps.');
+        const valid = operation.links.every((link) => {
+          const phrase = stage.phrases?.find(({ id }) => id === link.phraseId);
+          return (
+            stage.steps.slice(1).some(({ id }) => id === link.stepId) &&
+            phrase &&
+            link.wordPosition >= phrase.firstWord &&
+            link.wordPosition <= phrase.lastWord
+          );
+        });
+        if (!valid)
+          return failure(
+            'INVALID_INPUT',
+            'Choose a step after the opening and a word in an approved phrase.',
+          );
+        slides[index] = {
+          ...slide,
+          stage: {
+            ...stage,
+            links: operation.links.map((link) => ({ ...link, needsCheck: false })),
+          },
+        };
         break;
       }
       case 'updateSlide': {
