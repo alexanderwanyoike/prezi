@@ -98,3 +98,7 @@ Use `import_image` with an absolute path, the current revision, a request ID and
 Connected scene compilation checks the opening view and the start, middle and end of each later step. The check uses a fixed sequence of step starts with the saved move times. It rejects a sequence that exceeds the one-hour frame limit. Each frame reply must identify the requested frame and request ID. A failed check includes the step name and elapsed time, and retains the previous working source.
 
 For a connected slide, send `stepId` and `timeMs` to `capture_preview` with the current revision and unique request ID (prefix `preview:`). The time is relative to the start of that step and must be within its move time. An omitted step and time select the opening view. The completed `read_preview` response identifies the step, time and exact frame. Older slides still use `reveal`.
+
+## Voice takes
+
+Use `import_take` with an absolute local audio path, `expectedRevision` and `requestId`. Prezi validates and copies the original recording. Read `read_project.project.takes` for stable IDs, names, extensions and durations in milliseconds. A project supports 32 takes, up to 512 MiB and one hour each. Supported file types are WAV, MP3, M4A, AAC, FLAC, OGG, Opus, WebM and 3GP. FFmpeg and ffprobe must be installed. Each import is one Undo action. The original is not modified. Takes travel in the version 2 archive.
