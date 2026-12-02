@@ -19,13 +19,16 @@ const phrases = [
   { id: firstPhrase, takeId, firstWord: 0, lastWord: 1, startMs: 0, endMs: 400 },
   { id: secondPhrase, takeId, firstWord: 1, lastWord: 2, startMs: 250, endMs: 650 },
 ];
-const opening = steps[0]!;
-const first = steps[1]!;
-const second = steps[2]!;
-const links = [
-  { stepId: first.id, phraseId: firstPhrase, wordPosition: 1, needsCheck: false },
-  { stepId: second.id, phraseId: secondPhrase, wordPosition: 1, needsCheck: false },
-];
+const [opening, first, second] = steps;
+if (!opening || !first || !second) throw new Error('Missing steps');
+const firstLink = { stepId: first.id, phraseId: firstPhrase, wordPosition: 1, needsCheck: false };
+const secondLink = {
+  stepId: second.id,
+  phraseId: secondPhrase,
+  wordPosition: 1,
+  needsCheck: false,
+};
+const links = [firstLink, secondLink];
 const word = (id: string, position: number) => (id === takeId ? words[position] : undefined);
 
 test('keeps reused spoken words separate and shifts later links when an earlier cut changes', () => {
@@ -83,8 +86,8 @@ test('reports missing, cut, flagged and out-of-order links rather than guessing'
       steps,
       phrases,
       links: [
-        { ...links[0]!, phraseId: secondPhrase, wordPosition: 2 },
-        { ...links[1]!, phraseId: firstPhrase, wordPosition: 0 },
+        { ...firstLink, phraseId: secondPhrase, wordPosition: 2 },
+        { ...secondLink, phraseId: firstPhrase, wordPosition: 0 },
       ],
     },
     word,

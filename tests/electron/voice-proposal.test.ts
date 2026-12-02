@@ -257,9 +257,9 @@ export default function Scene(){
         const offset = (Math.floor(height / 2) * width + Math.floor(width / 2)) * 4;
         return [pixel[offset + 2], pixel[offset + 1], pixel[offset]];
       }, image.data);
-      rgb.forEach((channel, index) =>
-        expect(Math.abs((channel ?? -1) - (expected[index] ?? 0))).toBeLessThan(6),
-      );
+      rgb.forEach((channel, index) => {
+        expect(Math.abs((channel ?? -1) - (expected[index] ?? 0))).toBeLessThan(6);
+      });
     };
     await capture(0, openingId, 'voice-opening.jpg', [124, 48, 48]);
     await capture(500, firstStep, 'voice-first.jpg', [48, 124, 48]);

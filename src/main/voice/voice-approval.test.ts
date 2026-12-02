@@ -114,9 +114,9 @@ test('only approved proposal phrases enter shared history and archive', async ()
     });
     expect(owner.snapshot().project.slides[0]?.stage?.phrases).toEqual(first);
     const step = steps[1];
-    const phrase = first[0];
-    if (!step || !phrase) throw new Error('Missing link identity');
-    const link = { stepId: step.id, phraseId: phrase.id, wordPosition: 0 };
+    const firstApprovedPhrase = first[0];
+    if (!step || !firstApprovedPhrase) throw new Error('Missing link identity');
+    const link = { stepId: step.id, phraseId: firstApprovedPhrase.id, wordPosition: 0 };
     const linkEdit = {
       requestId: 'link',
       expectedRevision: before + 1,
