@@ -12,7 +12,7 @@ export async function checkSceneMemory(desktop: ElectronApplication): Promise<vo
       )?.osProcessId,
   );
   if (!pid) throw new Error('Missing isolated renderer');
-  const group = (await readFile(`/proc/${pid}/cgroup`, 'utf8')).trim().split('::')[1];
+  const group = (await readFile(`/proc/${String(pid)}/cgroup`, 'utf8')).trim().split('::')[1];
   if (!group) throw new Error('Missing scene memory group');
   const path = join('/sys/fs/cgroup', group);
   const read = async (name: string) => (await readFile(join(path, name), 'utf8')).trim();
