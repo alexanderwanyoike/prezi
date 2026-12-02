@@ -128,7 +128,7 @@ export class ProjectOwner {
   async readTranscript(takeId: string): Promise<Result<TranscriptWord[]>> {
     const take = this.project.takes?.find(({ id }) => id === takeId);
     const path = take?.transcriptId && this.assets.path(take.transcriptId);
-    if (!take || take.transcriptWordCount === undefined || !path)
+    if (take?.transcriptWordCount === undefined || !path)
       return failure('NOT_FOUND', 'This take has no transcript.');
     return readTranscriptFile(path, takeId, take.transcriptWordCount, take.durationMs);
   }
@@ -139,8 +139,10 @@ export class ProjectOwner {
     words: TranscriptWord[],
     signal: AbortSignal,
   ): Promise<Result<ProjectSnapshot>> {
-    if (signal.aborted) return failure('CANCELLED', 'Transcription cancelled.');
-    if (this.restarting || this.fileBusy || expectedRevision !== this.revision)
+    const cancelled = () => signal.aborted;
+    const busy = () => this.fileBusy;
+    if (cancelled()) return failure('CANCELLED', 'Transcription cancelled.');
+    if (this.restarting || busy() || expectedRevision !== this.revision)
       return failure('CONFLICT', 'The project changed during transcription.');
     const take = this.project.takes?.find(({ id }) => id === takeId);
     if (!take) return failure('NOT_FOUND', 'The take no longer exists.');
@@ -148,23 +150,23 @@ export class ProjectOwner {
     const id = crypto.randomUUID();
     const written = await this.assets.recordTranscript(id, take, words);
     if (!written.ok) return written;
-    const result = signal.aborted
-      ? failure('CANCELLED', 'Transcription cancelled.')
-      : this.fileBusy
-        ? failure('CONFLICT', 'Another file operation is running.')
-        : this.edit(
-            {
-              requestId: crypto.randomUUID(),
-              expectedRevision,
-              label: 'Transcribe voice take',
-              operations: [
-                { type: 'setTranscript', takeId, transcript: { id, wordCount: words.length } },
-              ],
-            },
-            undefined,
-            undefined,
-            id,
-          );
+    let result: Result<ProjectSnapshot>;
+    if (cancelled()) result = failure('CANCELLED', 'Transcription cancelled.');
+    else if (busy()) result = failure('CONFLICT', 'Another file operation is running.');
+    else
+      result = this.edit(
+        {
+          requestId: crypto.randomUUID(),
+          expectedRevision,
+          label: 'Transcribe voice take',
+          operations: [
+            { type: 'setTranscript', takeId, transcript: { id, wordCount: words.length } },
+          ],
+        },
+        undefined,
+        undefined,
+        id,
+      );
     if (!result.ok) await this.assets.discardTranscript(id);
     return result;
   }

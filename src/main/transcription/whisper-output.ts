@@ -35,11 +35,10 @@ export function parseWhisperOutput(input: string, durationMs: number): Result<Tr
     const parsed = outputSchema.safeParse(raw);
     if (!parsed.success) return invalid();
     const words: TranscriptWord[] = [];
-    let bad = false;
-    parsed.data.transcription.forEach((segment) => {
+    const valid = parsed.data.transcription.every((segment) => {
       let current: TranscriptWord | undefined;
-      segment.tokens.forEach((token) => {
-        if (bad || (/^\[_.*\]$/.test(token.text) && token.t_dtw === -1)) return;
+      return segment.tokens.every((token) => {
+        if (/^\[_.*\]$/.test(token.text) && token.t_dtw === -1) return true;
         const { from, to } = token.offsets;
         if (
           token.t_dtw < 0 ||
@@ -49,15 +48,13 @@ export function parseWhisperOutput(input: string, durationMs: number): Result<Tr
           from > to ||
           from < (words.at(-1)?.endMs ?? 0)
         ) {
-          bad = true;
-          return;
+          return false;
         }
         const text = token.text.trim();
-        if (text.length === 0) return;
+        if (text.length === 0) return true;
         if (!current || /^\s/.test(token.text)) {
           if (words.length >= transcriptWordLimit || from === to) {
-            bad = true;
-            return;
+            return false;
           }
           current = { position: words.length, text, startMs: from, endMs: to };
           words.push(current);
@@ -65,10 +62,11 @@ export function parseWhisperOutput(input: string, durationMs: number): Result<Tr
           current.text += text;
           current.endMs = to;
         }
+        return true;
       });
     });
     const checked = transcriptWordsSchema.safeParse(words);
-    return !bad && checked.success ? { ok: true, value: checked.data } : invalid();
+    return valid && checked.success ? { ok: true, value: checked.data } : invalid();
   } catch {
     return invalid();
   }

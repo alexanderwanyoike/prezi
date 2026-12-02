@@ -120,7 +120,7 @@ export async function readArchive(path: string): Promise<Result<OpenedArchive>> 
             }
             if (asset.extension === 'json') {
               const take = project.takes?.find(({ transcriptId }) => transcriptId === asset.id);
-              if (!take || take.transcriptWordCount === undefined)
+              if (take?.transcriptWordCount === undefined)
                 throw new Error('A transcript has no take.');
               const checked = await readTranscriptFile(
                 destination,

@@ -49,18 +49,18 @@ test('transcription MCP jobs report missing local tools without changing the pro
     const { revision, project } = takeResult.parse(added.structuredContent).result.value;
     const take = project.takes[0];
     if (!take) throw new Error('Missing take');
-    const arguments_ = {
+    const request = {
       requestId: 'transcript:missing',
       expectedRevision: revision,
       takeId: take.id,
     };
     expect(
-      (await client.callTool({ name: 'transcribe_take', arguments: arguments_ })).structuredContent,
+      (await client.callTool({ name: 'transcribe_take', arguments: request })).structuredContent,
     ).toMatchObject({ result: { ok: true } });
     await expect
       .poll(
         async () =>
-          (await client.callTool({ name: 'read_job', arguments: { jobId: arguments_.requestId } }))
+          (await client.callTool({ name: 'read_job', arguments: { jobId: request.requestId } }))
             .structuredContent,
       )
       .toMatchObject({
