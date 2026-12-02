@@ -51,9 +51,10 @@ export async function joinVoiceWithTool(
   input: VoiceJoinInput,
   signal: AbortSignal,
 ): Promise<Result<JoinedVoice>> {
+  const cancelled = () => signal.aborted;
   const planned = planVoiceCuts(input);
   if (!planned.ok) return planned;
-  if (signal.aborted) return failure('CANCELLED', 'Voice joining cancelled.');
+  if (cancelled()) return failure('CANCELLED', 'Voice joining cancelled.');
   let directory: string | undefined;
   let keep = false;
   try {
@@ -67,7 +68,7 @@ export async function joinVoiceWithTool(
       (previous, phrase, index) =>
         previous.then(async (result) => {
           if (!result.ok) return result;
-          if (signal.aborted) return failure('CANCELLED', 'Voice joining cancelled.');
+          if (cancelled()) return failure('CANCELLED', 'Voice joining cancelled.');
           const part = parts[index];
           if (!part) return failure('IO_ERROR', 'Missing temporary audio name.');
           const encoded = await tool({
@@ -143,7 +144,7 @@ export async function joinVoiceWithTool(
     await Promise.all(
       [...parts, 'parts.txt'].map((part) => rm(join(target, part), { force: true })),
     );
-    if (signal.aborted) return failure('CANCELLED', 'Voice joining cancelled.');
+    if (cancelled()) return failure('CANCELLED', 'Voice joining cancelled.');
     keep = true;
     return {
       ok: true,
