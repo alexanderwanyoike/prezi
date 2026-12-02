@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
@@ -14,7 +14,7 @@ test.skipIf(!linux)('uses one serial queue and applies Linux media process limit
   const media = new MediaWork(queue);
   const controller = new AbortController();
   const order: string[] = [];
-  let release = () => {};
+  let release: () => void = () => undefined;
   const held = new Promise<void>((done) => {
     release = done;
   });
@@ -32,7 +32,9 @@ setTimeout(()=>{},250);`;
     order.push('media');
     return tool({ command: process.execPath, args: ['-e', script], timeoutMs: 5000 });
   }, controller.signal);
-  await vi.waitFor(() => expect(order).toEqual(['scene']));
+  await vi.waitFor(() => {
+    expect(order).toEqual(['scene']);
+  });
   release();
   await scene;
   const result = await queued;
@@ -84,9 +86,8 @@ test.skipIf(!linux)(
   'passes a filename with special characters as one literal argument',
   async () => {
     const directory = await mkdtemp(join(tmpdir(), 'prezi-literal-media-'));
-    const path = join(directory, 'voice ${PREZI_LITERAL_NAME}; (take & 1).txt');
+    const path = join(directory, ['voice $', '{PREZI_LITERAL_NAME}; (take & 1).txt'].join(''));
     try {
-      const { writeFile } = await import('node:fs/promises');
       await writeFile(path, 'literal file');
       const result = await runMediaTool(
         {
@@ -104,5 +105,85 @@ test.skipIf(!linux)(
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
+  },
+);
+
+test.skipIf(!linux)(
+  'reports missing tools, time limits, failed programs and bounded output',
+  async () => {
+    const { signal } = new AbortController();
+    const execute = (script: string, timeoutMs = 5000) =>
+      runMediaTool({ command: process.execPath, args: ['-e', script], timeoutMs }, signal);
+    expect(
+      await runMediaTool(
+        { command: 'prezi-missing-media-program', args: [], timeoutMs: 1000 },
+        signal,
+      ),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'NOT_FOUND' },
+    });
+    expect(await execute('process.exit(2)')).toMatchObject({
+      ok: false,
+      error: { code: 'IO_ERROR' },
+    });
+    const timed = await execute('setInterval(()=>{},1000)', 250);
+    if (timed.ok) throw new Error('The time limit did not stop the tool');
+    expect(timed.error.message).toContain('time limit');
+    const excessive = await execute('process.stdout.write(Buffer.alloc(1100000))');
+    if (excessive.ok) throw new Error('The output limit did not stop the tool');
+    expect(excessive.error.message).toContain('output exceeded');
+  },
+);
+
+test.skipIf(!linux)('stops memory pressure inside a deliberately small media scope', async () => {
+  const result = await runMediaTool(
+    {
+      command: process.execPath,
+      args: [
+        '-e',
+        'const bytes=Buffer.alloc(96*1024*1024,1); console.log(bytes[0]);setTimeout(()=>{},100)',
+      ],
+      timeoutMs: 4000,
+      memoryMb: 64,
+    },
+    new AbortController().signal,
+  );
+  if (result.ok) throw new Error('The memory limit did not stop the tool');
+  expect(result.error.code).toBe('IO_ERROR');
+  expect(result.error.message).toContain('memory limit');
+});
+
+test.skipIf(!linux || process.env.PREZI_TEST_FFMPEG !== '1')(
+  'measures a real short ffmpeg job on the workstation',
+  async () => {
+    const result = await runMediaTool(
+      {
+        command: 'ffmpeg',
+        args: [
+          '-nostdin',
+          '-v',
+          'error',
+          '-re',
+          '-f',
+          'lavfi',
+          '-i',
+          'anullsrc=r=48000:cl=mono',
+          '-t',
+          '1',
+          '-f',
+          'null',
+          '-',
+        ],
+        timeoutMs: 5000,
+      },
+      new AbortController().signal,
+    );
+    if (!result.ok) throw new Error(result.error.message);
+    expect(result.value.peakBytes).toBeGreaterThan(0);
+    expect(result.value.peakBytes).toBeLessThan(1024 * 1024 * 1024);
+    process.stdout.write(
+      `FFmpeg peak: ${String(result.value.peakBytes)} bytes, elapsed ${String(result.value.elapsedMs)} ms\n`,
+    );
   },
 );
