@@ -34,7 +34,7 @@ test('imports two unmodified takes, retries, undoes and reopens a moved archive'
     await writeFile(firstPath, original);
     await writeFile(secondPath, original);
     const first = await owner.importTake(firstPath, 0, 'first');
-    expect(first).toMatchObject({ ok: true, value: { revision: 1 } });
+    expect(first, JSON.stringify(first)).toMatchObject({ ok: true, value: { revision: 1 } });
     expect(await owner.importTake(firstPath, 0, 'first')).toEqual(first);
     expect(await owner.importTake(secondPath, 0, 'stale')).toMatchObject({
       ok: false,
@@ -94,7 +94,8 @@ test('rejects missing, unsupported, damaged and oversized recordings without edi
     expect(owner.snapshot().revision).toBe(0);
     const valid = join(directory, 'valid.wav');
     await writeFile(valid, recording());
-    expect((await owner.importTake(valid, 0)).ok).toBe(true);
+    const imported = await owner.importTake(valid, 0);
+    expect(imported, JSON.stringify(imported)).toMatchObject({ ok: true });
     const take = owner.snapshot().project.takes?.[0];
     if (!take) throw new Error('Missing take registration');
     expect(
