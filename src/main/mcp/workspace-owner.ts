@@ -40,6 +40,14 @@ export class WorkspaceOwner {
           ? {
               slideId: presenting.id,
               reveal: Math.min(this.state.presentation.reveal, presenting.reveals.length),
+              ...(presenting.stage
+                ? {
+                    stepId:
+                      presenting.stage.steps.find(
+                        ({ id }) => id === this.state.presentation?.stepId,
+                      )?.id ?? presenting.stage.steps[0]?.id,
+                  }
+                : {}),
             }
           : null,
     };
@@ -59,7 +67,12 @@ export class WorkspaceOwner {
     }
     if (presentation) {
       const slide = slides.find((item) => item.id === presentation.slideId);
-      if (!slide || presentation.reveal > slide.reveals.length)
+      if (
+        !slide ||
+        presentation.reveal > slide.reveals.length ||
+        (presentation.stepId !== undefined &&
+          !slide.stage?.steps.some(({ id }) => id === presentation.stepId))
+      )
         return failure('NOT_FOUND', 'The presentation position no longer exists.');
     }
     Object.assign(this.state, parsed.data);

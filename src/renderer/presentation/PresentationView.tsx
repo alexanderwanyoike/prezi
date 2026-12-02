@@ -40,6 +40,7 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
   const connected = useConnectedClock(slide);
   const moveConnected = connected.move;
   const { heldClock } = connected;
+  const stepId = connected.clock?.starts.at(-1)?.stepId;
   const activeSlideId = slide?.id;
   const sceneReady = useCallback(() => {
     if (activeSlideId) ready(activeSlideId, reveal);
@@ -55,11 +56,13 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
   useEffect(() => {
     if (activeSlideId)
       void window.prezi
-        .publishView({ presentation: { slideId: activeSlideId, reveal } })
+        .publishView({
+          presentation: { slideId: activeSlideId, reveal, ...(stepId ? { stepId } : {}) },
+        })
         .then((result) => {
           if (!result.ok) setError(result.error.message);
         });
-  }, [activeSlideId, reveal]);
+  }, [activeSlideId, reveal, stepId]);
   useEffect(
     () => () => {
       void window.prezi.publishView({ presentation: null });
