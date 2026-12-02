@@ -99,8 +99,7 @@ export const projectSchema = z
       slide.stage?.phrases?.forEach((phrase) => {
         const take = project.takes?.find(({ id }) => id === phrase.takeId);
         if (
-          !take ||
-          take.transcriptWordCount === undefined ||
+          take?.transcriptWordCount === undefined ||
           phrase.lastWord >= take.transcriptWordCount ||
           phrase.endMs > take.durationMs
         )
