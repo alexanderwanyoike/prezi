@@ -12,7 +12,7 @@ interface CameraMove {
 }
 
 const origin: CameraPosition = { x: 0, y: 0, zoom: 1 };
-const ease = Easing.inOut(Easing.cubic);
+const ease = Easing.inOut((value) => Easing.cubic(value));
 
 function sample(move: CameraMove, frame: number): CameraPosition {
   if (move.duration === 0 || frame >= move.start + move.duration) return move.to;
