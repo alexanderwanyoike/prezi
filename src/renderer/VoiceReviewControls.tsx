@@ -3,7 +3,7 @@ import { Play, Pause } from 'lucide-react';
 import type { VoiceProposalJob } from '../shared/voice-proposal';
 import { useVoicePlayback } from './useVoicePlayback';
 
-const seconds = (milliseconds: number) => `${(milliseconds / 1000).toFixed(1)} s`;
+const seconds = (milliseconds: number) => `${(milliseconds / 1000).toFixed(2)} s`;
 
 export function VoiceReviewControls({
   proposal,

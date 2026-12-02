@@ -44,21 +44,19 @@ export function VoiceReviewPanel({
     <section className="inspector-section" aria-label="Voice review">
       <span className="eyebrow">VOICE REVIEW</span>
       {options.length > 1 && (
-        <label>
-          Proposal
-          <select
-            value={selected.id}
-            onChange={(event) => {
-              setSelectedId(event.target.value);
-            }}
-          >
-            {options.map((proposal, index) => (
-              <option key={proposal.id} value={proposal.id}>
-                Proposal {options.length - index}
-              </option>
-            ))}
-          </select>
-        </label>
+        <select
+          aria-label="Select voice proposal"
+          value={selected.id}
+          onChange={(event) => {
+            setSelectedId(event.target.value);
+          }}
+        >
+          {options.map((proposal, index) => (
+            <option key={proposal.id} value={proposal.id}>
+              Proposal {options.length - index}
+            </option>
+          ))}
+        </select>
       )}
       <VoiceReviewControls
         key={`${selected.id}:${selected.state}`}
