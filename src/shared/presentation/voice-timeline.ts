@@ -97,7 +97,7 @@ export function voicePreviewPlan(
   )
     return failure('INVALID_INPUT', 'Choose a time within the voice track.');
   const frame = Math.min(timeline.frameCount - 1, Math.floor((voiceTimeMs * stageFps) / 1000));
-  const step = timeline.starts.findLast((start) => start.frame <= frame);
+  const step = [...timeline.starts].reverse().find((start) => start.frame <= frame);
   if (!step) return failure('INVALID_INPUT', 'The voice timeline has no opening step.');
   return {
     ok: true,
