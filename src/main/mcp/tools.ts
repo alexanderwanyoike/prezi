@@ -1,8 +1,9 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import type { JobServices } from './job-services';
 import { isAbsolute } from 'node:path';
+import type { JobServices } from './job-services';
 import { assetCreditSchema } from '../../shared/asset-credit';
+import { registerVoiceProposalTools } from './voice-proposal-tools';
 import { registerCutSuggestionTools } from './cut-suggestion-tools';
 import { registerTranscriptionTools } from './transcription-tools';
 import { registerFontTools } from './font-tools';
@@ -285,11 +286,12 @@ export function createToolServer(
       (input) => changed(owner[direction](input.expectedRevision, input.requestId)),
     );
   });
-  const { scenes, previews, transitions, transcriptions, cuts } = services;
+  const { scenes, previews, transitions, transcriptions, cuts, proposals } = services;
   if (previews) registerPreviewTools(server, previews);
   if (transitions) registerTransitionTools(server, transitions);
   if (transcriptions) registerTranscriptionTools(server, owner, transcriptions);
   if (cuts) registerCutSuggestionTools(server, cuts);
+  if (proposals) registerVoiceProposalTools(server, proposals);
   if (scenes) registerSceneTools(server, scenes, services);
   return server;
 }
