@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { cameraPositionSchema } from '../connected-stage';
 import { cameraAtFrame, depthTransform } from './camera';
 
 const steps = [
@@ -28,4 +29,10 @@ test('moves far layers less than the near layer within the camera transform', ()
   expect((far.x - camera.x) * camera.zoom).toBeCloseTo(-39);
   expect((far.y - camera.y) * camera.zoom).toBeCloseTo(-19.5);
   expect(depthTransform(camera, 1)).toEqual({ x: 0, y: 0, scale: 1 });
+});
+
+test('rejects camera coordinates, zoom and depth outside their limits', () => {
+  expect(cameraPositionSchema.safeParse({ x: 100001, y: 0, zoom: 1 }).success).toBe(false);
+  expect(cameraPositionSchema.safeParse({ x: 0, y: 0, zoom: 9 }).success).toBe(false);
+  expect(() => depthTransform({ x: 0, y: 0, zoom: 1 }, 1.1)).toThrow('depth factor');
 });
