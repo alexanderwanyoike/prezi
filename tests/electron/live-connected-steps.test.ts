@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openConnectedScene } from './connected-scene';
+import { checkSceneMemory } from './scene-memory';
 
 test('plays connected steps without resetting the ongoing frame clock', async () => {
   const steps = [
@@ -16,7 +17,7 @@ export default function Scene() {
     <p>Third: <span id="third">{useStep(${JSON.stringify(steps[2]?.id)}) ?? 'Pending'}</span></p>
   </div>;
 }`;
-  const { page, client, revision, close } = await openConnectedScene(
+  const { desktop, page, client, revision, close } = await openConnectedScene(
     test.info().outputPath('profile'),
     source,
     steps,
@@ -51,6 +52,7 @@ export default function Scene() {
     await expect
       .poll(async () => Number(await scene.locator('#second').textContent()))
       .toBeGreaterThanOrEqual(120);
+    await checkSceneMemory(desktop);
     await page.screenshot({ path: test.info().outputPath('connected-live.png') });
     await page.keyboard.press('Space');
     await expect(scene.locator('#third')).not.toHaveText('Pending');
