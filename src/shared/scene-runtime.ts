@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { presentationThemeSchema } from './presentation-theme';
 import { sceneCandidateSchema, sceneValuesSchema } from './scene-definition';
 import { fontSchema } from './fonts';
+import { projectImageSchema, projectImageLimit } from './project-image';
 import { mediaSchema, mediaPatchSchema } from './media';
 import { slideSchema } from './project';
 import { connectedStepsSchema } from './connected-stage';
@@ -17,6 +18,10 @@ export const runtimeStateSchema = z.object({
   fonts: z
     .array(fontSchema.pick({ id: true, name: true, extension: true }))
     .max(16)
+    .optional(),
+  images: z
+    .array(projectImageSchema.pick({ id: true, name: true }))
+    .max(projectImageLimit)
     .optional(),
   theme: presentationThemeSchema.optional(),
   title: z.string().max(200),

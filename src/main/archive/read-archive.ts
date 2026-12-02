@@ -71,11 +71,14 @@ export async function readArchive(path: string): Promise<Result<OpenedArchive>> 
             const name = `${asset.id}.${asset.extension}`;
             const entry = files.find((file) => file.filename === `assets/${name}`);
             if (!entry) return [...current, { id: asset.id, path: join(target, name) }];
+            const mediaLimit = project.images?.some(({ id }) => id === asset.id)
+              ? 32 * 1024 * 1024
+              : 8 * 1024 * 1024 * 1024;
             if (
               entry.uncompressedSize >
               (['ttf', 'otf', 'woff', 'woff2'].includes(asset.extension)
                 ? 16 * 1024 * 1024
-                : 8 * 1024 * 1024 * 1024)
+                : mediaLimit)
             )
               throw new Error(`Missing or oversized media: ${asset.name}`);
             const destination = join(target, name);

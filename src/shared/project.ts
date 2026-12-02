@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { projectImageSchema, projectImageLimit } from './project-image';
 import { referenceSourcesSchema } from './reference-sources';
 import { transitionDefinitionSchema, transitionDraftSchema } from './transition';
 import { fontSchema, fontCreditSchema } from './fonts';
@@ -26,6 +27,7 @@ export const projectSchema = z
     transition: transitionDefinitionSchema.optional(),
     transitionDraft: transitionDraftSchema.optional(),
     fonts: z.array(fontSchema).max(16).optional(),
+    images: z.array(projectImageSchema).max(projectImageLimit).optional(),
     theme: presentationThemeSchema.optional(),
     drafts: z.record(z.uuid(), sceneDraftSchema).optional(),
     scenes: z
@@ -51,6 +53,13 @@ export const projectSchema = z
         code: 'custom',
         message: 'Selected fonts must be registered in this project.',
       });
+    const imageIds = new Set(project.images?.map((image) => image.id));
+    if (
+      imageIds.size !== (project.images?.length ?? 0) ||
+      [...imageIds].some((id) => ids.has(id)) ||
+      project.slides.some((slide) => slide.media && imageIds.has(slide.media.id))
+    )
+      context.addIssue({ code: 'custom', message: 'Project image IDs must be unique.' });
     Object.entries(project.scenes ?? {}).forEach(([id, definition]) => {
       const problem = sceneDefinitionProblem(definition);
       if (problem || id !== definition.id)
@@ -83,7 +92,9 @@ export type Slide = z.infer<typeof slideSchema>;
 export type Project = z.infer<typeof projectSchema>;
 
 export function projectArchiveVersion(project: Project): 1 | 2 {
-  return project.slides.some((slide) => slide.stage !== undefined) ? 2 : 1;
+  return project.images?.length || project.slides.some((slide) => slide.stage !== undefined)
+    ? 2
+    : 1;
 }
 export interface ProjectSnapshot {
   sourceCatalogId: string;
@@ -112,6 +123,7 @@ export const editRequestSchema = z.object({
           draft: transitionDraftSchema.nullable(),
         }),
         z.object({ type: z.literal('addFont'), font: fontSchema }),
+        z.object({ type: z.literal('addImage'), image: projectImageSchema }),
         z.object({ type: z.literal('replaceFont'), fontId: z.uuid(), font: fontSchema }),
         z.object({
           type: z.literal('updateFont'),
