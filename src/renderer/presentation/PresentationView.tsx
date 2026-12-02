@@ -200,7 +200,7 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
           <button
             type="button"
             className="icon-button"
-            aria-label="Previous reveal"
+            aria-label={slide.stage ? 'Previous step' : 'Previous reveal'}
             disabled={busy}
             onClick={() => {
               move('back');
@@ -214,7 +214,7 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
           <button
             type="button"
             className="icon-button"
-            aria-label="Next reveal"
+            aria-label={slide.stage ? 'Next step' : 'Next reveal'}
             disabled={busy}
             onClick={() => {
               move('advance');
