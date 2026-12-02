@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
+import { createElement, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import type { ComponentType } from 'react';
 import { Player } from '@remotion/player';
 import type { PlayerRef } from '@remotion/player';
@@ -44,7 +44,7 @@ function TrackedScene({ sceneComponent: Scene, ...props }: TrackedSceneProps): R
       document.documentElement.dataset.renderedProbe = probeId;
     }
   }, [frame, probeId]);
-  return <Scene {...props} />;
+  return createElement(Scene, props);
 }
 const moduleSchema = z.object({
   default: z.custom<ComponentType<SceneProps>>((value) => typeof value === 'function'),

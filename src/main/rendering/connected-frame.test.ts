@@ -17,7 +17,7 @@ test('waits for the exact frame and request even when old replies are ready', as
 test('fails on timeout and stops waiting after cancellation', async () => {
   const request = { probeId: 'current', frame: 61 };
   const controller = new AbortController();
-  const waiting = async () => ({ state: 'waiting' });
+  const waiting = () => Promise.resolve({ state: 'waiting' });
   expect(await awaitFrameReply(waiting, request, controller.signal, 0)).toMatchObject({
     ok: false,
     error: { code: 'IO_ERROR' },
