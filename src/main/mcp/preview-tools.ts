@@ -8,7 +8,7 @@ export function registerPreviewTools(server: McpServer, jobs: PreviewJobs): void
     'capture_preview',
     {
       description:
-        'Capture a slide at a chosen reveal, or a connected step at timeMs after it starts, in an isolated muted renderer. Leaves human selection, view, playback, revision and Undo untouched. Uses the bounded serial render queue. Retry the same preview: requestId/payload and poll read_job; read_preview returns its JPEG. Stored previews are temporary and bounded.',
+        'Capture a slide at a chosen reveal, a connected step at timeMs after it starts, or an absolute voiceTimeMs in an approved linked stage, in an isolated muted renderer. Leaves human selection, view, playback, revision and Undo untouched. Uses the bounded serial render queue. Retry the same preview: requestId/payload and poll read_job; read_preview returns its JPEG. Stored previews are temporary and bounded.',
       inputSchema: previewRequestSchema,
       annotations: {
         readOnlyHint: true,
@@ -54,6 +54,9 @@ export function registerPreviewTools(server: McpServer, jobs: PreviewJobs): void
           slideId: result.value.slideId,
           width: 960,
           height: 540,
+          ...(result.value.voiceTimeMs !== undefined
+            ? { voiceTimeMs: result.value.voiceTimeMs }
+            : {}),
           ...(result.value.stepId
             ? {
                 stepId: result.value.stepId,

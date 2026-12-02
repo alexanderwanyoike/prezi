@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { isAbsolute } from 'node:path';
 import type { JobServices } from './job-services';
 import { assetCreditSchema } from '../../shared/asset-credit';
+import { registerVoiceTimelineTools } from './voice-timeline-tools';
 import { registerVoiceProposalTools } from './voice-proposal-tools';
 import { registerCutSuggestionTools } from './cut-suggestion-tools';
 import { registerTranscriptionTools } from './transcription-tools';
@@ -91,6 +92,7 @@ export function createToolServer(
     },
   );
   registerFontTools(server, owner);
+  registerVoiceTimelineTools(server, owner);
   server.registerTool(
     'read_view',
     {
