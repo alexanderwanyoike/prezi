@@ -34,6 +34,11 @@ test('transcription MCP jobs report missing local tools without changing the pro
   });
   const client = await connectDesktopMcp(profile);
   try {
+    await desktop.evaluate(({ dialog }) => {
+      Object.assign(dialog, {
+        showMessageBox: () => Promise.resolve({ response: 1, checkboxChecked: false }),
+      });
+    });
     const page = await desktop.firstWindow();
     await expect(page.getByRole('button', { name: 'Add take' })).toBeVisible();
     expect((await client.listTools()).tools.map(({ name }) => name)).toContain('transcribe_take');
