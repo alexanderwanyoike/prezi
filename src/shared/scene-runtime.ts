@@ -4,6 +4,8 @@ import { sceneCandidateSchema, sceneValuesSchema } from './scene-definition';
 import { fontSchema } from './fonts';
 import { mediaSchema, mediaPatchSchema } from './media';
 import { slideSchema } from './project';
+import { connectedStepsSchema } from './connected-stage';
+import { stageClockSchema, stageFrameLimit } from './presentation/stage-clock';
 
 export const runtimeDefinitionSchema = sceneCandidateSchema.pick({
   id: true,
@@ -22,6 +24,13 @@ export const runtimeStateSchema = z.object({
   reveal: z.number().int().min(0).max(30),
   reveals: z.array(z.string().max(2000)).max(30).optional(),
   probeFrame: z.number().int().min(0).max(11).optional(),
+  stage: z
+    .object({
+      steps: connectedStepsSchema,
+      clock: stageClockSchema,
+      playing: z.boolean(),
+    })
+    .optional(),
   properties: sceneValuesSchema,
   media: mediaSchema.nullable(),
   editing: z.boolean(),
@@ -53,6 +62,11 @@ export const runtimeMessageSchema = z.discriminatedUnion('type', [
 ]);
 export const runtimeEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('prezi:heartbeat') }),
+  z.object({
+    type: z.literal('prezi:time'),
+    frame: z.number().int().min(0).max(stageFrameLimit),
+    seekVersion: z.number().int().nonnegative(),
+  }),
   z.object({ type: z.literal('prezi:boot'), instance: z.uuid() }),
   z.object({
     type: z.literal('prezi:status'),

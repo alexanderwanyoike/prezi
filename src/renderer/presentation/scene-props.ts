@@ -1,6 +1,7 @@
 import type { FrameEditing } from './FrameEditor';
 import type { ProjectFont } from '../../shared/fonts';
 import type { PresentationTheme } from '../../shared/presentation-theme';
+import type { StageClock } from '../../shared/presentation/stage-clock';
 import type { Slide } from '../../shared/project';
 import type { CustomSceneDefinition } from '../../shared/scene-definition';
 import type { SceneEditing } from './SceneText';
@@ -11,6 +12,8 @@ export interface SceneProps extends Record<string, unknown> {
   fonts?: ProjectFont[] | undefined;
   theme?: PresentationTheme | undefined;
   reveal: number;
+  stageClock?: StageClock | undefined;
+  onStageFrame?: ((frame: number, seekVersion: number) => void) | undefined;
   slideNumber: number;
   slideCount: number;
   editing?: SceneEditing;

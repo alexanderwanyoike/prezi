@@ -10,6 +10,7 @@ import type { Slide } from '../shared/project';
 import type { PresentationTheme } from '../shared/presentation-theme';
 import { presentationFont, presentationTheme } from '../shared/presentation-theme';
 import { useProjectFonts } from '../renderer/useProjectFonts';
+import { stageFrameLimit } from '../shared/presentation/stage-clock';
 import { runtimeMessageSchema } from '../shared/scene-runtime';
 import type { RuntimeState, RuntimeDefinition, RuntimeEvent } from '../shared/scene-runtime';
 import { sceneContext } from './context';
@@ -147,12 +148,33 @@ function Runtime(): React.JSX.Element | null {
   }, []);
   const reveal = state?.reveal;
   const probeFrame = state?.probeFrame;
+  const connected = state?.stage !== undefined;
+  const stagePlaying = state?.stage?.playing;
+  const stageSeekFrame = state?.stage?.clock.seekFrame;
+  const stageSeekVersion = state?.stage?.clock.seekVersion;
   useLayoutEffect(() => {
-    if (!loaded) return;
+    if (!loaded || connected) return;
     player.current?.pause();
     player.current?.seekTo(probeFrame ?? 0);
     if (probeFrame === undefined) player.current?.play();
-  }, [loaded, reveal, probeFrame]);
+  }, [loaded, reveal, probeFrame, connected]);
+  useLayoutEffect(() => {
+    if (!loaded || !connected) return;
+    player.current?.pause();
+    player.current?.seekTo(stageSeekFrame ?? 0);
+    if (stagePlaying) player.current?.play();
+  }, [loaded, connected, stageSeekFrame, stageSeekVersion, stagePlaying]);
+  useEffect(() => {
+    const { current } = player;
+    if (!loaded || !connected || !current || stageSeekVersion === undefined) return undefined;
+    const report = ({ detail }: { detail: { frame: number } }) => {
+      emit({ type: 'prezi:time', frame: detail.frame, seekVersion: stageSeekVersion });
+    };
+    current.addEventListener('frameupdate', report);
+    return () => {
+      current.removeEventListener('frameupdate', report);
+    };
+  }, [loaded, connected, stageSeekVersion]);
   useEffect(() => {
     if (!loaded || !state || !fonts.ready) return undefined;
     let timer = requestAnimationFrame(() => {
@@ -251,10 +273,10 @@ function Runtime(): React.JSX.Element | null {
               }}
               compositionWidth={1920}
               compositionHeight={1080}
-              durationInFrames={12}
+              durationInFrames={connected ? stageFrameLimit + 1 : 12}
               fps={30}
-              autoPlay={probeFrame === undefined}
-              initialFrame={probeFrame ?? 0}
+              autoPlay={connected ? !!stagePlaying : probeFrame === undefined}
+              initialFrame={connected ? (stageSeekFrame ?? 0) : (probeFrame ?? 0)}
               moveToBeginningWhenEnded={false}
               controls={false}
               numberOfSharedAudioTags={0}

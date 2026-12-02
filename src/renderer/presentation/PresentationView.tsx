@@ -7,6 +7,7 @@ import { presentationAction } from '../../shared/presentation/keyboard';
 import { ANIMATION_MS, ScenePlayer } from './ScenePlayer';
 import { TransitionLayer } from './TransitionLayer';
 import type { SlideMotion } from './TransitionLayer';
+import { useConnectedClock } from './useConnectedClock';
 import { usePresentationStep } from './usePresentationStep';
 import type { SceneProps } from './SlideScene';
 
@@ -35,7 +36,10 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
     project.slides.findIndex((slide) => slide.id === position.slideId),
   );
   const slide = project.slides[index];
-  const reveal = Math.min(position.reveal, slide?.reveals.length ?? 0);
+  const reveal = slide?.stage ? 0 : Math.min(position.reveal, slide?.reveals.length ?? 0);
+  const connected = useConnectedClock(slide);
+  const moveConnected = connected.move;
+  const { heldClock } = connected;
   const activeSlideId = slide?.id;
   const sceneReady = useCallback(() => {
     if (activeSlideId) ready(activeSlideId, reveal);
@@ -76,6 +80,7 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
   const move = useCallback(
     (direction: 'advance' | 'back'): void => {
       if (locked()) return;
+      if (moveConnected(direction)) return;
       const next = navigate(project, position, direction);
       if (next.slideId === position.slideId && next.reveal === position.reveal) return;
       if (next.slideId !== position.slideId && slide)
@@ -84,6 +89,7 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
           theme: project.theme,
           fonts: project.fonts,
           reveal,
+          stageClock: heldClock(),
           slideNumber: index + 1,
           slideCount: project.slides.length,
           definition: project.scenes?.[slide.scene?.definitionId ?? ''],
@@ -97,7 +103,18 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
       begin(next.slideId, next.reveal, changingSlide ? transitionMs : ANIMATION_MS);
       setPosition(next);
     },
-    [index, position, project, reveal, slide, transitionMs, locked, begin],
+    [
+      index,
+      position,
+      project,
+      reveal,
+      slide,
+      transitionMs,
+      locked,
+      begin,
+      moveConnected,
+      heldClock,
+    ],
   );
   useEffect(() => {
     function keydown(event: KeyboardEvent): void {
@@ -132,6 +149,8 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
     theme: project.theme,
     fonts: project.fonts,
     reveal,
+    stageClock: connected.clock,
+    onStageFrame: connected.recordFrame,
     slideNumber: index + 1,
     slideCount: project.slides.length,
     definition: project.scenes?.[slide.scene?.definitionId ?? ''],
