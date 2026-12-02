@@ -39,6 +39,7 @@ test('only approved proposal phrases enter shared history and archive', async ()
     ).toBe(true);
     const steps = [
       { id: crypto.randomUUID(), name: 'Opening', camera: { x: 0, y: 0, zoom: 1 }, moveMs: 0 },
+      { id: crypto.randomUUID(), name: 'Next', camera: { x: 200, y: 0, zoom: 1 }, moveMs: 100 },
     ];
     expect(
       owner.edit({
@@ -112,6 +113,22 @@ test('only approved proposal phrases enter shared history and archive', async ()
       value: { revision: before + 1 },
     });
     expect(owner.snapshot().project.slides[0]?.stage?.phrases).toEqual(first);
+    const step = steps[1];
+    const phrase = first[0];
+    if (!step || !phrase) throw new Error('Missing link identity');
+    const link = { stepId: step.id, phraseId: phrase.id, wordPosition: 0 };
+    const linkEdit = {
+      requestId: 'link',
+      expectedRevision: before + 1,
+      label: 'Link step',
+      operations: [{ type: 'setStageLinks', slideId: slide.id, links: [link] }],
+    };
+    const linked = owner.edit(linkEdit);
+    expect(linked).toMatchObject({ ok: true, value: { revision: before + 2 } });
+    expect(owner.edit(linkEdit)).toEqual(linked);
+    expect(owner.snapshot().project.slides[0]?.stage?.links).toEqual([
+      { ...link, needsCheck: false },
+    ]);
     const second = first.map((phrase) => ({
       ...phrase,
       firstWord: 1,
@@ -140,8 +157,14 @@ test('only approved proposal phrases enter shared history and archive', async ()
       }).ok,
     ).toBe(true);
     expect(owner.snapshot().project.slides[0]?.stage?.phrases).toEqual(second);
+    expect(owner.snapshot().project.slides[0]?.stage?.links).toEqual([
+      { ...link, needsCheck: true },
+    ]);
     expect(owner.undo(next + 1).ok).toBe(true);
     expect(owner.snapshot().project.slides[0]?.stage?.phrases).toEqual(first);
+    expect(owner.snapshot().project.slides[0]?.stage?.links).toEqual([
+      { ...link, needsCheck: false },
+    ]);
     expect(owner.redo(next + 2).ok).toBe(true);
     expect(owner.snapshot().project.slides[0]?.stage?.phrases).toEqual(second);
     const { revision } = owner.snapshot();
@@ -192,6 +215,9 @@ test('only approved proposal phrases enter shared history and archive', async ()
     await rename(saved, moved);
     expect((await reopened.open(moved, 0)).ok).toBe(true);
     expect(reopened.snapshot().project.slides[0]?.stage?.phrases).toEqual(second);
+    expect(reopened.snapshot().project.slides[0]?.stage?.links).toEqual([
+      { ...link, needsCheck: true },
+    ]);
   } finally {
     await review.dispose();
     await jobs.dispose();
