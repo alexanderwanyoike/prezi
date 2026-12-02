@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import { MediaWork } from '../media/media-work';
+import { RenderWork } from '../source/render-work';
+import { voiceTakeLimit } from '../../shared/voice-take';
+import type { VoiceTake } from '../../shared/voice-take';
 import { rm } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -38,6 +42,8 @@ interface HistoryEntry {
 }
 
 export class ProjectOwner {
+  constructor(private readonly mediaWork = new MediaWork(new RenderWork())) {}
+
   installScene(input: SceneInstallation): Result<ProjectSnapshot> {
     const parsed = sceneInstallationSchema.safeParse(input);
     if (!parsed.success) return failure('INVALID_INPUT', 'The scene definition is invalid.');
@@ -243,6 +249,62 @@ export class ProjectOwner {
         label: 'Agent: Import image',
         operations: [{ type: 'addImage', image: image.data }],
       });
+      if (result.ok) this.remember(requestId, fingerprint, result.value);
+      return result;
+    };
+    this.fileBusy = true;
+    const result = run();
+    this.pendingImports.set(requestId, { fingerprint, result });
+    try {
+      return await result;
+    } finally {
+      this.pendingImports.delete(requestId);
+      this.fileBusy = false;
+    }
+  }
+
+  async importTake(
+    path: string,
+    expectedRevision: number,
+    requestId: string = crypto.randomUUID(),
+  ): Promise<Result<ProjectSnapshot>> {
+    if (!z.string().min(1).max(100).safeParse(requestId).success)
+      return failure('INVALID_INPUT', 'The take import request ID is invalid.');
+    const fingerprint = createHash('sha256')
+      .update(JSON.stringify({ kind: 'importTake', path, expectedRevision }))
+      .digest('hex');
+    const cached = this.requests.get(requestId);
+    if (cached)
+      return cached.fingerprint === fingerprint
+        ? { ok: true, value: structuredClone(cached.snapshot) }
+        : failure('REQUEST_REUSED', 'This request ID belongs to a different change.');
+    const pending = this.pendingImports.get(requestId);
+    if (pending)
+      return pending.fingerprint === fingerprint
+        ? pending.result
+        : failure('REQUEST_REUSED', 'This request ID belongs to a different import.');
+    if (
+      this.restarting ||
+      this.fileBusy ||
+      this.pendingImports.size ||
+      expectedRevision !== this.revision
+    )
+      return failure('CONFLICT', 'The project changed or a file operation is running.');
+    if ((this.project.takes?.length ?? 0) >= voiceTakeLimit)
+      return failure('INVALID_INPUT', 'A project supports up to 32 voice takes.');
+    const run = async (): Promise<Result<ProjectSnapshot>> => {
+      const imported = await this.assets.importTake(path, this.mediaWork);
+      if (!imported.ok) return imported;
+      const result = this.edit(
+        {
+          requestId: crypto.randomUUID(),
+          expectedRevision,
+          label: 'Import voice take',
+          operations: [{ type: 'addTake', take: imported.value }],
+        },
+        undefined,
+        imported.value,
+      );
       if (result.ok) this.remember(requestId, fingerprint, result.value);
       return result;
     };
@@ -543,7 +605,7 @@ export class ProjectOwner {
 
   private editGroup: { id: string; revision: number } | null = null;
 
-  edit(input: unknown, historyGroup?: string): Result<ProjectSnapshot> {
+  edit(input: unknown, historyGroup?: string, importedTake?: VoiceTake): Result<ProjectSnapshot> {
     if (historyGroup !== undefined && !z.uuid().safeParse(historyGroup).success)
       return failure('INVALID_INPUT', 'The editor history group is invalid.');
     const parsed = editRequestSchema.safeParse(input);
@@ -566,7 +628,15 @@ export class ProjectOwner {
         (operation) => operation.type === 'addImage' && !this.assets.path(operation.image.id),
       )
     )
-      return failure('NOT_FOUND', 'Import the image before editing its registration.');
+      return failure('NOT_FOUND', 'Import the asset before editing its registration.');
+    if (
+      parsed.data.operations.some(
+        (operation) =>
+          operation.type === 'addTake' &&
+          (operation.take.id !== importedTake?.id || !this.assets.path(operation.take.id)),
+      )
+    )
+      return failure('INVALID_INPUT', 'Use voice import to register a recording.');
     const problem = parsed.data.operations.reduce<Result<Project>>(
       (result, operation) => (result.ok ? applyOperation(result.value, operation) : result),
       { ok: true, value: this.project },

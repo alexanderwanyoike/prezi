@@ -1,4 +1,5 @@
 import './zip-config';
+import { voiceByteLimit } from '../../shared/voice-take';
 import { openAsBlob } from 'node:fs';
 import { mkdtemp, open, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -71,9 +72,9 @@ export async function readArchive(path: string): Promise<Result<OpenedArchive>> 
             const name = `${asset.id}.${asset.extension}`;
             const entry = files.find((file) => file.filename === `assets/${name}`);
             if (!entry) return [...current, { id: asset.id, path: join(target, name) }];
-            const mediaLimit = project.images?.some(({ id }) => id === asset.id)
-              ? 32 * 1024 * 1024
-              : 8 * 1024 * 1024 * 1024;
+            let mediaLimit = 8 * 1024 * 1024 * 1024;
+            if (project.images?.some(({ id }) => id === asset.id)) mediaLimit = 32 * 1024 * 1024;
+            if (project.takes?.some(({ id }) => id === asset.id)) mediaLimit = voiceByteLimit;
             if (
               entry.uncompressedSize >
               (['ttf', 'otf', 'woff', 'woff2'].includes(asset.extension)
