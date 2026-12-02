@@ -90,3 +90,7 @@ Use `read_slide` to read a custom scene's optional `stage.steps`. Send `{type: "
 When presenting a connected scene, Space or Right Arrow starts the next step. Left Arrow returns to the finished previous step. `useStep(stepId)` from `prezi` returns the number of elapsed composition frames (30 fps) since that step started, or `null` before it starts. Use Remotion interpolation to hold the final animation value. The live clock has a one-hour limit. `read_view` exposes the active `stepId` while the stage is open.
 
 Wrap the moving world in `<Camera>` from `prezi`. The camera uses the saved step coordinates in composition pixels and a zoom from 0.1 to 8. Inside the camera, `<Depth factor={0.3}>` moves a far layer less than a near layer with factor 1. A new step samples the current camera position before starting its move. The calculation uses Remotion's cubic easing and the composition frame, so the same starts and frame give the same position. Change the steps through MCP to update the camera during playback.
+
+## Shared project images
+
+Use `import_image` with an absolute path, the current revision, a request ID and optional `credit`. The project supports 32 images. The same 32 MiB, 8192-pixel and 32-megapixel limits as slide images apply. Read `read_project.project.images` for IDs and credits. In a custom scene, use `<ProjectImage id="image UUID" alt="Description" style={{width: 640}} />`. Missing or unreadable images cause a scene error. Images use the version 2 archive and move with the project.

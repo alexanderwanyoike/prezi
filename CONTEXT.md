@@ -24,3 +24,5 @@ All implementation checkpoints are complete: shared UI/MCP editing, manual Remot
 - Resource replacement: a new managed identity retaining the previous placement/playback and supplied credits. Font replacement updates theme references in the same undo action. Absent assets can be repaired after open; saves remain atomic and require readable referenced resources.
 
 - Connected stage: saved, ordered steps for a custom scene. Each step has an ID, a name, a camera position and a move time. The first step is the opening view. Live start times belong to the presentation position.
+
+- Project image: a shared image resource with a stable ID and credit. A custom scene uses the ID to display the registered resource. It can use more than one image.
