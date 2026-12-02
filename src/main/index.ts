@@ -2,6 +2,8 @@ import { app, BrowserWindow, protocol } from 'electron';
 import { join } from 'node:path';
 import { integrateAppImage } from './desktop/appimage-menu';
 import { registerVoiceIpc } from './media/register-voice-ipc';
+import { VoicePresentationAudio } from './voice/voice-presentation-audio';
+import { registerVoicePresentationIpc } from './voice/register-voice-presentation-ipc';
 import { VoiceReviewAudio } from './voice/voice-review-audio';
 import { registerVoiceReviewIpc } from './voice/register-voice-review-ipc';
 import { VoiceProposalJobs } from './voice/voice-proposal-jobs';
@@ -62,6 +64,7 @@ const owner = new ProjectOwner(mediaWork);
 const cutSuggestionJobs = new CutSuggestionJobs(owner, mediaWork);
 const voiceProposalJobs = new VoiceProposalJobs(owner, mediaWork);
 const voiceReviewAudio = new VoiceReviewAudio(owner, voiceProposalJobs, mediaWork);
+const voicePresentationAudio = new VoicePresentationAudio(owner, mediaWork);
 const transcriber = new TranscribeTake(mediaWork);
 const transcriptionJobs = new TranscriptionJobs(owner, (path, take, signal, started) =>
   transcriber.run(path, take, signal, started),
@@ -156,7 +159,12 @@ async function openWindow(): Promise<void> {
   registerWorkspaceIpc(window, workspace);
   registerProjectIpc(window, owner);
   registerDesktopIpc(window);
-  registerMedia(window, owner, (id) => voiceReviewAudio.path(id));
+  registerMedia(
+    window,
+    owner,
+    (id) => voiceReviewAudio.path(id) ?? voicePresentationAudio.path(id),
+  );
+  registerVoicePresentationIpc(window, owner, voicePresentationAudio);
   registerVoiceReviewIpc(window, voiceProposalJobs, voiceReviewAudio);
   registerFontIpc(window, owner);
   registerVoiceIpc(window, owner);
@@ -220,6 +228,7 @@ app.on('will-quit', (event) => {
       transcriptionJobs.dispose(),
       cutSuggestionJobs.dispose(),
       voiceReviewAudio.dispose(),
+      voicePresentationAudio.dispose(),
       voiceProposalJobs.dispose(),
     ]).then(() => owner.dispose()),
   ]).then((results) => {

@@ -4,7 +4,7 @@ import type { ComponentType } from 'react';
 import { Player } from '@remotion/player';
 import type { PlayerRef } from '@remotion/player';
 import { z } from 'zod';
-import { useCurrentFrame } from 'remotion';
+import { Html5Audio, useCurrentFrame } from 'remotion';
 import { sampleTransition } from './sample-transition';
 import { SlideScene } from '../renderer/presentation/SlideScene';
 import type { Slide } from '../shared/project';
@@ -36,7 +36,7 @@ interface TrackedSceneProps extends SceneProps {
 function TrackedScene({ sceneComponent: Scene, ...props }: TrackedSceneProps): React.JSX.Element {
   const frame = useCurrentFrame();
   const {
-    state: { probeId },
+    state: { probeId, stage },
   } = useScene();
   useLayoutEffect(() => {
     if (probeId) {
@@ -44,7 +44,19 @@ function TrackedScene({ sceneComponent: Scene, ...props }: TrackedSceneProps): R
       document.documentElement.dataset.renderedProbe = probeId;
     }
   }, [frame, probeId]);
-  return createElement(Scene, props);
+  return (
+    <>
+      {createElement(Scene, props)}
+      {stage?.voice && (
+        <Html5Audio
+          src={stage.voice.url}
+          acceptableTimeShiftInSeconds={0.08}
+          pauseWhenBuffering
+          onError={() => failed('The approved voice audio could not play.')}
+        />
+      )}
+    </>
+  );
 }
 const moduleSchema = z.object({
   default: z.custom<ComponentType<SceneProps>>((value) => typeof value === 'function'),
@@ -331,7 +343,9 @@ function Runtime(): React.JSX.Element | null {
               }}
               compositionWidth={1920}
               compositionHeight={1080}
-              durationInFrames={connected ? stageFrameLimit + 1 : 12}
+              durationInFrames={
+                connected ? (state.stage?.voice?.frameCount ?? stageFrameLimit + 1) : 12
+              }
               fps={30}
               autoPlay={connected ? !!stagePlaying : probeFrame === undefined}
               initialFrame={connected ? (stageSeekFrame ?? 0) : (probeFrame ?? 0)}

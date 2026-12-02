@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { VoicePlaybackRequest, VoicePlaybackPlan } from './voice-playback';
+import type { VoiceTimeline } from './presentation/voice-timeline';
 import type { VoiceProposalJob } from './voice-proposal';
 import type { VoiceApprovalRequest, VoiceAudition, VoiceListenRequest } from './voice-review';
 import type { SourceCatalog } from './reference-sources';
@@ -52,6 +54,9 @@ export interface DesktopBridge {
   subscribeCommand: (listener: (command: DesktopCommand) => void) => () => void;
   replaceMedia: (slideId: string) => Promise<Result<ProjectSnapshot>>;
   replaceFont: (fontId: string) => Promise<Result<ProjectSnapshot>>;
+  voiceTimeline: (input: VoicePlaybackRequest) => Promise<Result<VoiceTimeline>>;
+  prepareVoicePlayback: (input: VoicePlaybackRequest) => Promise<Result<VoicePlaybackPlan>>;
+  releaseVoicePlayback: (id: string) => Promise<Result<boolean>>;
   voiceProposals: () => Promise<Result<VoiceProposalJob[]>>;
   listenVoice: (input: VoiceListenRequest) => Promise<Result<VoiceAudition>>;
   approveVoice: (input: VoiceApprovalRequest) => Promise<Result<ProjectSnapshot>>;

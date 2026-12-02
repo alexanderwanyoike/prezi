@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { ConnectedStage } from '../connected-stage';
 import type { VoicePhrase } from '../voice-phrase';
 import type { TranscriptWord } from '../transcript';
@@ -7,30 +8,35 @@ import type { Result } from '../result';
 import type { StagePreviewPlan } from './stage-timeline';
 
 export type WordLookup = (takeId: string, position: number) => TranscriptWord | undefined;
-type ProblemCode =
-  | 'NO_TRACK'
-  | 'MISSING_LINK'
-  | 'MISSING_PHRASE'
-  | 'MISSING_WORD'
-  | 'CUT_WORD'
-  | 'NEEDS_CHECK'
-  | 'STEP_ORDER';
-export interface VoiceTimelineProblem {
-  stepId?: string;
-  code: ProblemCode;
-  message: string;
-}
-export interface VoiceStart {
-  stepId: string;
-  startMs: number;
-  frame: number;
-}
-export interface VoiceTimeline {
-  durationMs: number;
-  frameCount: number;
-  starts: VoiceStart[];
-  problems: VoiceTimelineProblem[];
-}
+const problemCodeSchema = z.enum([
+  'NO_TRACK',
+  'MISSING_LINK',
+  'MISSING_PHRASE',
+  'MISSING_WORD',
+  'CUT_WORD',
+  'NEEDS_CHECK',
+  'STEP_ORDER',
+]);
+type ProblemCode = z.infer<typeof problemCodeSchema>;
+export const voiceTimelineProblemSchema = z.object({
+  stepId: z.uuid().optional(),
+  code: problemCodeSchema,
+  message: z.string(),
+});
+export type VoiceTimelineProblem = z.infer<typeof voiceTimelineProblemSchema>;
+export const voiceStartSchema = z.object({
+  stepId: z.uuid(),
+  startMs: z.number().int().nonnegative(),
+  frame: z.number().int().nonnegative(),
+});
+export type VoiceStart = z.infer<typeof voiceStartSchema>;
+export const voiceTimelineSchema = z.object({
+  durationMs: z.number().int().min(0).max(3600000),
+  frameCount: z.number().int().min(0).max(108000),
+  starts: z.array(voiceStartSchema).max(100),
+  problems: z.array(voiceTimelineProblemSchema).max(100),
+});
+export type VoiceTimeline = z.infer<typeof voiceTimelineSchema>;
 
 export function includesSpokenWord(phrase: VoicePhrase, word: TranscriptWord): boolean {
   return (

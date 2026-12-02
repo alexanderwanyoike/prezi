@@ -187,3 +187,18 @@ button.frame-handle {
   right: 0;
   cursor: nwse-resize;
 }
+
+.voice-playback-problems {
+  max-height: 96px;
+  overflow: auto;
+  padding: 8px 18px;
+  color: #c6d1c9;
+  font-size: 12px;
+}
+.voice-playback-problems p {
+  margin: 4px 0;
+}
+
+.presenting.is-fullscreen .voice-playback-problems {
+  display: none;
+}
