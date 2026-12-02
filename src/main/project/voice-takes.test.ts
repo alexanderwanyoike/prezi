@@ -1,7 +1,9 @@
-import { mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rename, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
+import { voiceByteLimit, voiceDurationLimit, voiceTakeLimit } from '../../shared/voice-take';
+import { projectSchema } from '../../shared/project';
 import { ProjectOwner } from './project-owner';
 
 function recording(): Buffer {
@@ -69,3 +71,69 @@ test('imports two unmodified takes, retries, undoes and reopens a moved archive'
     await rm(directory, { recursive: true, force: true });
   }
 }, 20000);
+
+test('rejects missing, unsupported, damaged and oversized recordings without edits', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'prezi-invalid-takes-'));
+  const owner = new ProjectOwner();
+  try {
+    const wrong = join(directory, 'wrong.png');
+    const damaged = join(directory, 'damaged.wav');
+    const oversized = join(directory, 'oversized.wav');
+    await writeFile(wrong, recording());
+    await writeFile(damaged, 'Not audio');
+    await writeFile(oversized, recording());
+    await truncate(oversized, voiceByteLimit + 1);
+    const invalid = [wrong, damaged, oversized, join(directory, 'missing.wav')];
+    await invalid.reduce<Promise<void>>(
+      (previous, path) =>
+        previous.then(async () => {
+          expect((await owner.importTake(path, 0)).ok).toBe(false);
+        }),
+      Promise.resolve(),
+    );
+    expect(owner.snapshot().revision).toBe(0);
+    const valid = join(directory, 'valid.wav');
+    await writeFile(valid, recording());
+    expect((await owner.importTake(valid, 0)).ok).toBe(true);
+    const take = owner.snapshot().project.takes?.[0];
+    if (!take) throw new Error('Missing take registration');
+    expect(
+      owner.edit({
+        requestId: 'forged',
+        expectedRevision: 1,
+        label: 'Invalid take',
+        operations: [{ type: 'addTake', take: { ...take, id: crypto.randomUUID() } }],
+      }),
+    ).toMatchObject({ ok: false });
+    const stored = owner.mediaPath(take.id);
+    if (!stored) throw new Error('Missing take path');
+    await rm(stored);
+    expect(await owner.save(join(directory, 'missing.prezi'))).toMatchObject({ ok: false });
+    expect(owner.snapshot().revision).toBe(1);
+  } finally {
+    await owner.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 20000);
+
+test('bounds recording count and length in the project schema', () => {
+  const { project } = new ProjectOwner().snapshot();
+  const take = {
+    id: crypto.randomUUID(),
+    name: 'Take.wav',
+    extension: 'wav',
+    durationMs: voiceDurationLimit,
+  };
+  const takes = Array.from({ length: voiceTakeLimit }, () => ({
+    ...take,
+    id: crypto.randomUUID(),
+  }));
+  expect(projectSchema.safeParse({ ...project, takes }).success).toBe(true);
+  expect(projectSchema.safeParse({ ...project, takes: [...takes, take] }).success).toBe(false);
+  expect(
+    projectSchema.safeParse({
+      ...project,
+      takes: [{ ...take, durationMs: voiceDurationLimit + 1 }],
+    }).success,
+  ).toBe(false);
+});
