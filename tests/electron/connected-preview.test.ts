@@ -77,9 +77,9 @@ export default function Scene(){
           const offset = (Math.floor(height / 2) * width + Math.floor(width / 2)) * 4;
           return [pixels[offset + 2], pixels[offset + 1], pixels[offset]];
         }, data);
-        rgb.forEach((channel, index) =>
-          expect(Math.abs((channel ?? -1) - (expected[index] ?? 0))).toBeLessThan(6),
-        );
+        rgb.forEach((channel, index) => {
+          expect(Math.abs((channel ?? -1) - (expected[index] ?? 0))).toBeLessThan(6);
+        });
       }),
     );
     expect(await page.evaluate(() => window.prezi.snapshot())).toEqual(before);
