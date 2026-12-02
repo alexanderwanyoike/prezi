@@ -6,6 +6,7 @@ import { voiceRecording } from '../../../tests/fixtures/voice-recording';
 import { ProjectOwner } from '../project/project-owner';
 import { MediaWork } from '../media/media-work';
 import { RenderWork } from '../source/render-work';
+import { VoiceReviewAudio } from './voice-review-audio';
 import { VoiceProposalJobs } from './voice-proposal-jobs';
 
 test('only approved proposal phrases enter shared history and archive', async () => {
@@ -14,6 +15,7 @@ test('only approved proposal phrases enter shared history and archive', async ()
   const owner = new ProjectOwner(work);
   const reopened = new ProjectOwner();
   const jobs = new VoiceProposalJobs(owner, work);
+  const review = new VoiceReviewAudio(owner, jobs, work);
   try {
     const slide = owner.snapshot().project.slides[0];
     if (!slide) throw new Error('Missing slide');
@@ -86,7 +88,26 @@ test('only approved proposal phrases enter shared history and archive', async ()
     };
     const before = await propose('proposal:first', first);
     expect(owner.snapshot().project.slides[0]?.stage?.phrases).toBeUndefined();
-    expect(jobs.approve('proposal:first', before)).toMatchObject({
+    expect((await review.listen({ proposalId: 'proposal:first', version: 'current' })).ok).toBe(
+      false,
+    );
+    expect(
+      review.approve({
+        proposalId: 'proposal:first',
+        auditionId: crypto.randomUUID(),
+        expectedRevision: before,
+      }).ok,
+    ).toBe(false);
+    const audition = await review.listen({ proposalId: 'proposal:first', version: 'proposed' });
+    if (!audition.ok) throw new Error(audition.error.message);
+    expect(review.path(audition.value.id)).toBeDefined();
+    expect(
+      review.approve({
+        proposalId: 'proposal:first',
+        auditionId: audition.value.id,
+        expectedRevision: before,
+      }),
+    ).toMatchObject({
       ok: true,
       value: { revision: before + 1 },
     });
@@ -99,13 +120,31 @@ test('only approved proposal phrases enter shared history and archive', async ()
       endMs: 800,
     }));
     const next = await propose('proposal:second', second);
-    expect(jobs.approve('proposal:second', next).ok).toBe(true);
+    const current = await review.listen({ proposalId: 'proposal:second', version: 'current' });
+    if (!current.ok) throw new Error(current.error.message);
+    expect(
+      review.approve({
+        proposalId: 'proposal:second',
+        auditionId: current.value.id,
+        expectedRevision: next,
+      }).ok,
+    ).toBe(false);
+    const proposed = await review.listen({ proposalId: 'proposal:second', version: 'proposed' });
+    if (!proposed.ok) throw new Error(proposed.error.message);
+    expect(review.path(current.value.id)).toBeUndefined();
+    expect(
+      review.approve({
+        proposalId: 'proposal:second',
+        auditionId: proposed.value.id,
+        expectedRevision: next,
+      }).ok,
+    ).toBe(true);
     expect(owner.snapshot().project.slides[0]?.stage?.phrases).toEqual(second);
     expect(owner.undo(next + 1).ok).toBe(true);
     expect(owner.snapshot().project.slides[0]?.stage?.phrases).toEqual(first);
     expect(owner.redo(next + 2).ok).toBe(true);
     expect(owner.snapshot().project.slides[0]?.stage?.phrases).toEqual(second);
-    const revision = owner.snapshot().revision;
+    const { revision } = owner.snapshot();
     const edit = (operation: unknown) =>
       owner.edit({
         requestId: crypto.randomUUID(),
@@ -123,7 +162,16 @@ test('only approved proposal phrases enter shared history and archive', async ()
     expect(edit({ type: 'duplicateSlide', slideId: slide.id, newId: crypto.randomUUID() }).ok).toBe(
       false,
     );
+    expect(
+      edit({
+        type: 'addSlide',
+        index: 1,
+        slide: { ...slide, id: crypto.randomUUID(), stage: { steps, phrases: first } },
+      }).ok,
+    ).toBe(false);
     expect(owner.snapshot().revision).toBe(revision);
+    expect(edit({ type: 'setStageSteps', slideId: slide.id, steps }).ok).toBe(true);
+    expect(owner.snapshot().project.slides[0]?.stage?.phrases).toEqual(second);
     const stale = await propose('proposal:stale', first);
     expect(
       owner.edit({
@@ -145,6 +193,7 @@ test('only approved proposal phrases enter shared history and archive', async ()
     expect((await reopened.open(moved, 0)).ok).toBe(true);
     expect(reopened.snapshot().project.slides[0]?.stage?.phrases).toEqual(second);
   } finally {
+    await review.dispose();
     await jobs.dispose();
     await owner.dispose();
     await reopened.dispose();
