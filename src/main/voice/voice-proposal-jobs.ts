@@ -119,6 +119,10 @@ export class VoiceProposalJobs {
     return { ok: true, value: structuredClone(job) };
   }
 
+  list(): VoiceProposalJob[] {
+    return [...this.records.values()].slice(-32).map(({ job }) => structuredClone(job));
+  }
+
   read(id: string): Result<VoiceProposalJob> {
     const entry = this.records.get(id);
     return entry
@@ -156,7 +160,8 @@ export class VoiceProposalJobs {
 
   cancel(id: string): Result<VoiceProposalJob> {
     const entry = this.records.get(id);
-    if (entry && active(entry)) this.stop(entry.job.id, 'cancelled');
+    if (entry && (active(entry) || entry.job.state === 'stale' || entry.job.state === 'failed'))
+      this.stop(entry.job.id, 'cancelled');
     return this.read(id);
   }
 

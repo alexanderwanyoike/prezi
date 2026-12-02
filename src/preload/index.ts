@@ -1,8 +1,14 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import { voiceProposalsResultSchema, voiceAuditionResultSchema } from '../shared/voice-review';
+import {
+  booleanResultSchema,
+  fullscreenResultSchema,
+  snapshotResultSchema,
+  snapshotSchema,
+} from '../shared/desktop';
 import { sourceCatalogResultSchema } from '../shared/reference-sources';
 import { sceneJobResultSchema } from '../shared/scene-jobs';
 import { previewResultSchema, previewListResultSchema, previewJobSchema } from '../shared/preview';
-import { fullscreenResultSchema, snapshotResultSchema, snapshotSchema } from '../shared/desktop';
 import type { DesktopBridge } from '../shared/desktop';
 import { updateResultSchema, updateSnapshotSchema } from '../shared/updates';
 import type { UpdateCommand } from '../shared/updates';
@@ -18,6 +24,18 @@ async function request(channel: string, input?: unknown) {
     return parsed.success ? parsed.data : failure('IO_ERROR', 'The project response was invalid.');
   } catch {
     return failure('IO_ERROR', 'The project service could not be reached.');
+  }
+}
+
+async function voiceRequest<T>(channel: string, schema: import('zod').ZodType<T>, input?: unknown) {
+  try {
+    const value: unknown = await ipcRenderer.invoke(channel, input);
+    const parsed = schema.safeParse(value);
+    return parsed.success
+      ? parsed.data
+      : failure('IO_ERROR', 'The voice service response was invalid.');
+  } catch {
+    return failure('IO_ERROR', 'The voice service could not be reached.');
   }
 }
 
@@ -212,6 +230,11 @@ const bridge: DesktopBridge = {
   },
   replaceMedia: (id) => request('project:replaceMedia', id),
   replaceFont: (id) => request('project:replaceFont', id),
+  voiceProposals: () => voiceRequest('voice:list', voiceProposalsResultSchema),
+  listenVoice: (input) => voiceRequest('voice:listen', voiceAuditionResultSchema, input),
+  approveVoice: (input) => request('voice:approve', input),
+  rejectVoice: (id) => voiceRequest('voice:reject', booleanResultSchema, id),
+  releaseVoice: (id) => voiceRequest('voice:release', booleanResultSchema, id),
   importTake: () => request('project:importTake'),
   importFont: () => request('project:importFont'),
   importMedia: (slideId) => request('project:importMedia', slideId),

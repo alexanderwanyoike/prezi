@@ -9,13 +9,21 @@ import { byteRange } from './byte-range';
 import type { ProjectOwner } from '../project/project-owner';
 import { failure } from '../../shared/result';
 
-export function registerMedia(window: BrowserWindow, owner: ProjectOwner): void {
+export function registerMedia(
+  window: BrowserWindow,
+  owner: ProjectOwner,
+  voicePath?: (id: string) => string | undefined,
+): void {
   protocol.handle('prezi-media', async (request) => {
     const url = new URL(request.url);
     const id = z.uuid().safeParse(url.pathname.slice(1));
-    if (url.hostname !== 'asset' || !id.success || !['GET', 'HEAD'].includes(request.method))
+    if (
+      !['asset', 'voice'].includes(url.hostname) ||
+      !id.success ||
+      !['GET', 'HEAD'].includes(request.method)
+    )
       return new Response('Invalid media request', { status: 400 });
-    const path = owner.mediaPath(id.data);
+    const path = url.hostname === 'voice' ? voicePath?.(id.data) : owner.mediaPath(id.data);
     if (!path) return new Response('Media not found', { status: 404 });
     try {
       const { size } = await stat(path);

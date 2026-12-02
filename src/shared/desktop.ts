@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { VoiceProposalJob } from './voice-proposal';
+import type { VoiceApprovalRequest, VoiceAudition, VoiceListenRequest } from './voice-review';
 import type { SourceCatalog } from './reference-sources';
 import { resultSchema } from './result';
 import type { SceneJob, SceneJobRequest } from './scene-jobs';
@@ -50,6 +52,11 @@ export interface DesktopBridge {
   subscribeCommand: (listener: (command: DesktopCommand) => void) => () => void;
   replaceMedia: (slideId: string) => Promise<Result<ProjectSnapshot>>;
   replaceFont: (fontId: string) => Promise<Result<ProjectSnapshot>>;
+  voiceProposals: () => Promise<Result<VoiceProposalJob[]>>;
+  listenVoice: (input: VoiceListenRequest) => Promise<Result<VoiceAudition>>;
+  approveVoice: (input: VoiceApprovalRequest) => Promise<Result<ProjectSnapshot>>;
+  rejectVoice: (id: string) => Promise<Result<boolean>>;
+  releaseVoice: (id: string) => Promise<Result<boolean>>;
   importTake: () => Promise<Result<ProjectSnapshot>>;
   importFont: () => Promise<Result<ProjectSnapshot>>;
   importMedia: (slideId: string) => Promise<Result<ProjectSnapshot>>;

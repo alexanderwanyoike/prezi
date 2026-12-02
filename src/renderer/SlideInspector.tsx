@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
+import { VoiceReviewPanel } from './VoiceReviewPanel';
 import { VoiceTakes } from './VoiceTakes';
 import type { VoiceTake } from '../shared/voice-take';
 import { CustomSceneInspector } from './CustomSceneInspector';
@@ -13,6 +14,7 @@ import type { TextField } from '../shared/text-scene';
 interface Props {
   slide: Slide;
   voiceTakes: readonly VoiceTake[];
+  revision: number;
   addTake: () => void;
   busy: boolean;
   pending: boolean;
@@ -32,6 +34,7 @@ interface Props {
 export function SlideInspector({
   slide,
   voiceTakes,
+  revision,
   addTake,
   busy,
   pending,
@@ -63,6 +66,14 @@ export function SlideInspector({
       </div>
       <div className="inspector-body">
         <VoiceTakes takes={voiceTakes} add={addTake} busy={busy} />
+        {slide.stage && (
+          <VoiceReviewPanel
+            slideId={slide.id}
+            revision={revision}
+            phrases={slide.stage.phrases}
+            busy={busy}
+          />
+        )}
         <div className="inspector-section">
           <span className="eyebrow">{sectionLabel}</span>
           {definition && slide.scene ? (

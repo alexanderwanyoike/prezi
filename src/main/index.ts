@@ -2,6 +2,8 @@ import { app, BrowserWindow, protocol } from 'electron';
 import { join } from 'node:path';
 import { integrateAppImage } from './desktop/appimage-menu';
 import { registerVoiceIpc } from './media/register-voice-ipc';
+import { VoiceReviewAudio } from './voice/voice-review-audio';
+import { registerVoiceReviewIpc } from './voice/register-voice-review-ipc';
 import { VoiceProposalJobs } from './voice/voice-proposal-jobs';
 import { CutSuggestionJobs } from './voice/cut-suggestion-jobs';
 import { TranscriptionJobs } from './transcription/transcription-jobs';
@@ -59,6 +61,7 @@ const mediaWork = new MediaWork(renderWork);
 const owner = new ProjectOwner(mediaWork);
 const cutSuggestionJobs = new CutSuggestionJobs(owner, mediaWork);
 const voiceProposalJobs = new VoiceProposalJobs(owner, mediaWork);
+const voiceReviewAudio = new VoiceReviewAudio(owner, voiceProposalJobs, mediaWork);
 const transcriber = new TranscribeTake(mediaWork);
 const transcriptionJobs = new TranscriptionJobs(owner, (path, take, signal, started) =>
   transcriber.run(path, take, signal, started),
@@ -153,7 +156,8 @@ async function openWindow(): Promise<void> {
   registerWorkspaceIpc(window, workspace);
   registerProjectIpc(window, owner);
   registerDesktopIpc(window);
-  registerMedia(window, owner);
+  registerMedia(window, owner, (id) => voiceReviewAudio.path(id));
+  registerVoiceReviewIpc(window, voiceProposalJobs, voiceReviewAudio);
   registerFontIpc(window, owner);
   registerVoiceIpc(window, owner);
   const files = registerFileIpc(window, owner);
@@ -215,6 +219,7 @@ app.on('will-quit', (event) => {
     Promise.allSettled([
       transcriptionJobs.dispose(),
       cutSuggestionJobs.dispose(),
+      voiceReviewAudio.dispose(),
       voiceProposalJobs.dispose(),
     ]).then(() => owner.dispose()),
   ]).then((results) => {
