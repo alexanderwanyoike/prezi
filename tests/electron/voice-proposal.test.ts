@@ -18,8 +18,8 @@ test('makes and adjusts a voice proposal through real MCP without changing the p
     process.env.PREZI_TEST_WHISPER !== '1',
     'Requires the local verified Whisper installation',
   );
-  test.setTimeout(45000);
-  const { client, page, slideId, revision, close } = await openConnectedScene(
+  test.setTimeout(60000);
+  const { desktop, client, page, slideId, revision, close } = await openConnectedScene(
     test.info().outputPath('profile'),
     'export default function Scene(){return null;}',
     [{ id: crypto.randomUUID(), name: 'Opening', camera: { x: 0, y: 0, zoom: 1 }, moveMs: 0 }],
@@ -76,12 +76,16 @@ test('makes and adjusts a voice proposal through real MCP without changing the p
         endMs: 3550,
       },
     ];
-    const propose = async (requestId: string, cuts: typeof phrases) => {
+    const propose = async (
+      requestId: string,
+      cuts: typeof phrases,
+      expectedRevision = second.revision,
+    ) => {
       expect(
         (
           await client.callTool({
             name: 'propose_voice_track',
-            arguments: { requestId, expectedRevision: second.revision, slideId, phrases: cuts },
+            arguments: { requestId, expectedRevision, slideId, phrases: cuts },
           })
         ).structuredContent,
       ).toMatchObject({ result: { ok: true } });
@@ -95,14 +99,44 @@ test('makes and adjusts a voice proposal through real MCP without changing the p
         .toMatchObject({ result: { ok: true, value: { state: 'complete', phrases: cuts } } });
     };
     await propose('proposal:first', phrases);
-    await propose(
-      'proposal:adjusted',
-      phrases.map((phrase) => ({ ...phrase, startMs: phrase.startMs + 20 })),
-    );
+    const adjusted = phrases.map((phrase) => ({ ...phrase, startMs: phrase.startMs + 20 }));
+    await propose('proposal:adjusted', adjusted);
     expect(await page.evaluate(() => window.prezi.snapshot())).toEqual(before);
     expect((await client.listTools()).tools.map(({ name }) => name)).not.toContain(
       'approve_voice_track',
     );
+    await desktop.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0]?.webContents.setAudioMuted(true);
+    });
+    await page.getByRole('button', { name: 'Play proposal', exact: true }).click({ timeout: 3000 });
+    await expect(page.getByRole('button', { name: 'Approve voice track' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Approve voice track' }).click();
+    await expect
+      .poll(() => page.evaluate(() => window.prezi.snapshot()))
+      .toMatchObject({
+        ok: true,
+        value: {
+          revision: second.revision + 1,
+          project: { slides: [{ stage: { phrases: adjusted } }] },
+        },
+      });
+    await propose('proposal:comparison', phrases, second.revision + 1);
+    await page.getByRole('button', { name: 'Play current', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Pause current', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Play proposal', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Pause proposal', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Play current', exact: true })).toBeVisible();
+    await page.screenshot({ path: test.info().outputPath('voice-comparison.png') });
+    await page.getByRole('button', { name: 'Reject proposal', exact: true }).click();
+    await expect
+      .poll(() => page.evaluate(() => window.prezi.snapshot()))
+      .toMatchObject({
+        ok: true,
+        value: {
+          revision: second.revision + 1,
+          project: { slides: [{ stage: { phrases: adjusted } }] },
+        },
+      });
   } finally {
     await close();
   }
