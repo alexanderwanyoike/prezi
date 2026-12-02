@@ -102,6 +102,10 @@ export class VoicePresentationAudio {
     if (this.active?.id === id) await this.reset();
   }
 
+  async cancelPreparation(): Promise<void> {
+    if (!this.active) await this.reset();
+  }
+
   private async reset(): Promise<void> {
     this.generation += 1;
     this.controller?.abort();

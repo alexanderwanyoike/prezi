@@ -233,6 +233,7 @@ const bridge: DesktopBridge = {
   replaceFont: (id) => request('project:replaceFont', id),
   voiceTimeline: (input) => voiceRequest('voice:timeline', voiceTimelineResultSchema, input),
   prepareVoicePlayback: (input) => voiceRequest('voice:prepare', voicePlaybackResultSchema, input),
+  cancelVoicePreparation: () => voiceRequest('voice:cancelPreparation', booleanResultSchema),
   releaseVoicePlayback: (id) => voiceRequest('voice:releasePlayback', booleanResultSchema, id),
   voiceProposals: () => voiceRequest('voice:list', voiceProposalsResultSchema),
   listenVoice: (input) => voiceRequest('voice:listen', voiceAuditionResultSchema, input),

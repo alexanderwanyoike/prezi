@@ -26,6 +26,11 @@ export function registerVoicePresentationIpc(
       ? audio.prepare(parsed.data)
       : failure('INVALID_INPUT', 'Invalid voice playback request.');
   });
+  ipcMain.handle('voice:cancelPreparation', async (event) => {
+    if (!trusted(event)) return failure('INVALID_INPUT', 'Untrusted playback cancellation.');
+    await audio.cancelPreparation();
+    return { ok: true, value: true };
+  });
   ipcMain.handle('voice:releasePlayback', async (event, input: unknown) => {
     const parsed = z.uuid().safeParse(input);
     if (!trusted(event) || !parsed.success)

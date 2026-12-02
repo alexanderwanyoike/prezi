@@ -56,6 +56,7 @@ export interface DesktopBridge {
   replaceFont: (fontId: string) => Promise<Result<ProjectSnapshot>>;
   voiceTimeline: (input: VoicePlaybackRequest) => Promise<Result<VoiceTimeline>>;
   prepareVoicePlayback: (input: VoicePlaybackRequest) => Promise<Result<VoicePlaybackPlan>>;
+  cancelVoicePreparation: () => Promise<Result<boolean>>;
   releaseVoicePlayback: (id: string) => Promise<Result<boolean>>;
   voiceProposals: () => Promise<Result<VoiceProposalJob[]>>;
   listenVoice: (input: VoiceListenRequest) => Promise<Result<VoiceAudition>>;

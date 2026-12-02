@@ -15,11 +15,14 @@ export function useVoicePresentation(
   const [error, setError] = useState<string | null>(null);
   const current = useRef<VoicePlaybackPlan | null>(null);
   const generation = useRef(0);
+  const preparing = useRef(false);
   const release = useCallback(() => {
     generation.current += 1;
     const previous = current.current;
     current.current = null;
     if (previous) void window.prezi.releaseVoicePlayback(previous.id);
+    else if (preparing.current) void window.prezi.cancelVoicePreparation();
+    preparing.current = false;
   }, []);
 
   const stop = useCallback(() => {
@@ -47,6 +50,7 @@ export function useVoicePresentation(
     if (!slideId || !timeline || timeline.problems.length) return false;
     generation.current += 1;
     const attempt = generation.current;
+    preparing.current = true;
     setLoading(true);
     setError(null);
     const prepared = await window.prezi.prepareVoicePlayback({
@@ -57,6 +61,7 @@ export function useVoicePresentation(
       if (prepared.ok) void window.prezi.releaseVoicePlayback(prepared.value.id);
       return false;
     }
+    preparing.current = false;
     setLoading(false);
     if (!prepared.ok) {
       setError(prepared.error.message);
