@@ -78,3 +78,85 @@ test('transcription MCP jobs report missing local tools without changing the pro
     await desktop.close();
   }
 });
+
+test('transcribes the public sample through real MCP and reads stable word pages', async () => {
+  test.skip(
+    process.env.PREZI_TEST_WHISPER !== '1',
+    'Requires the local verified Whisper installation',
+  );
+  const profile = test.info().outputPath('public-profile');
+  const path = resolve('.scratch/stack-1/transcription/source/samples/jfk.wav');
+  const desktop = await electron.launch({
+    args: [resolve('.'), `--user-data-dir=${profile}`],
+    env: {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter(
+          (entry): entry is [string, string] =>
+            typeof entry[1] === 'string' && entry[0] !== 'ELECTRON_RUN_AS_NODE',
+        ),
+      ),
+      PREZI_MCP_PORT: '0',
+    },
+  });
+  const client = await connectDesktopMcp(profile);
+  try {
+    await desktop.evaluate(({ dialog }) => {
+      Object.assign(dialog, {
+        showMessageBox: () => Promise.resolve({ response: 1, checkboxChecked: false }),
+      });
+    });
+    const page = await desktop.firstWindow();
+    await expect(page.getByRole('button', { name: 'Add take' })).toBeVisible();
+    const added = await client.callTool({
+      name: 'import_take',
+      arguments: { path, expectedRevision: 0, requestId: 'public-take' },
+    });
+    const { revision, project } = takeResult.parse(added.structuredContent).result.value;
+    const take = project.takes[0];
+    if (!take) throw new Error('Missing take');
+    const requestId = 'transcript:public';
+    expect(
+      (
+        await client.callTool({
+          name: 'transcribe_take',
+          arguments: { requestId, expectedRevision: revision, takeId: take.id },
+        })
+      ).structuredContent,
+    ).toMatchObject({ result: { ok: true } });
+    await expect
+      .poll(
+        async () =>
+          (await client.callTool({ name: 'read_job', arguments: { jobId: requestId } }))
+            .structuredContent,
+        { timeout: 15000 },
+      )
+      .toMatchObject({
+        result: { ok: true, value: { state: 'complete', revision: revision + 1 } },
+      });
+    const first = await client.callTool({
+      name: 'read_transcript',
+      arguments: { takeId: take.id, offset: 0, count: 2 },
+    });
+    const second = await client.callTool({
+      name: 'read_transcript',
+      arguments: { takeId: take.id, offset: 2, count: 1 },
+    });
+    expect(first.structuredContent).toMatchObject({
+      result: {
+        ok: true,
+        value: {
+          words: [
+            { position: 0, text: 'And' },
+            { position: 1, text: 'so' },
+          ],
+        },
+      },
+    });
+    expect(second.structuredContent).toMatchObject({
+      result: { ok: true, value: { words: [{ position: 2, text: 'my' }] } },
+    });
+  } finally {
+    await client.close();
+    await desktop.close();
+  }
+});
