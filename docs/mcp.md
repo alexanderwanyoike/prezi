@@ -102,3 +102,9 @@ For a connected slide, send `stepId` and `timeMs` to `capture_preview` with the 
 ## Voice takes
 
 Use `import_take` with an absolute local audio path, `expectedRevision` and `requestId`. Prezi validates and copies the original recording. Read `read_project.project.takes` for stable IDs, names, extensions and durations in milliseconds. A project supports 32 takes, up to 512 MiB and one hour each. Supported file types are WAV, MP3, M4A, AAC, FLAC, OGG, Opus, WebM and 3GP. FFmpeg and ffprobe must be installed. Each import is one Undo action. The original is not modified. Takes travel in the version 2 archive.
+
+## Local transcription
+
+Install Whisper CLI v1.9.6 and the multilingual base model. Prezi does not download them. On Linux the default paths are `~/.local/share/prezi/tools/whisper-cli` and `~/.local/share/prezi/models/ggml-base.bin`. Set `PREZI_WHISPER_CLI` and `PREZI_WHISPER_MODEL` to override these with absolute paths before launching Prezi. FFmpeg converts a copy to mono 16 kHz PCM WAV. Whisper uses CPU, two threads, DTW base and full JSON. The current command uses English.
+
+Call `transcribe_take` with `takeId`, `expectedRevision` and a unique `transcript:` request ID. Poll `read_job` or use `cancel_job` with the same ID. The complete job installs one immutable transcript file and registers its ID and word count on the take. It fails if the project revision changed. Use `read_transcript` with the take ID, zero-based `offset` and `count` (up to 200 words). Each word contains its position, text and start and end times in milliseconds. The times are estimates, not approved cuts. Undo changes only the file registration. The project archive includes the file.
