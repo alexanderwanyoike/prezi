@@ -29,3 +29,5 @@ export const connectedStepsSchema = z
   );
 
 export const connectedStageSchema = z.object({ steps: connectedStepsSchema });
+
+export type ConnectedStep = z.infer<typeof connectedStepSchema>;
