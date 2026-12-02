@@ -1,0 +1,29 @@
+import { expect, test } from 'vitest';
+import { initialStageClock, moveStageClock, stageFrameLimit } from './stage-clock';
+
+const steps = [
+  { id: 'opening', name: 'Opening', camera: { x: 0, y: 0, zoom: 1 }, moveMs: 0 },
+  { id: 'second', name: 'Second', camera: { x: 100, y: 0, zoom: 1 }, moveMs: 4000 },
+  { id: 'third', name: 'Third', camera: { x: 200, y: 0, zoom: 1 }, moveMs: 1000 },
+];
+
+test('starts steps on the ongoing clock and returns to the finished previous step', () => {
+  const opening = initialStageClock(steps);
+  const second = moveStageClock(steps, opening, 'advance', 30);
+  const third = moveStageClock(steps, second, 'advance', 45);
+  expect(third.starts).toEqual([
+    { stepId: 'opening', frame: 0 },
+    { stepId: 'second', frame: 30 },
+    { stepId: 'third', frame: 45 },
+  ]);
+  expect(third.seekVersion).toBe(opening.seekVersion);
+  const previous = moveStageClock(steps, third, 'back', 50);
+  expect(previous.starts).toEqual(second.starts);
+  expect(previous.seekFrame).toBe(150);
+  expect(previous.seekVersion).toBe(third.seekVersion + 1);
+  expect(moveStageClock(steps, previous, 'advance', 160).starts[2]).toEqual({
+    stepId: 'third',
+    frame: 160,
+  });
+  expect(moveStageClock(steps, opening, 'advance', 108001).starts[1]?.frame).toBe(stageFrameLimit);
+});
