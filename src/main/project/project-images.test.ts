@@ -32,7 +32,7 @@ test('retries shared image imports and preserves images and credits in a moved a
       ok: true,
       value: { revision: 2 },
     });
-    const images = owner.snapshot().project.images;
+    const { images } = owner.snapshot().project;
     expect(images).toHaveLength(2);
     expect(owner.undo(2)).toMatchObject({
       ok: true,
