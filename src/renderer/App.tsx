@@ -353,6 +353,9 @@ export function App(): React.JSX.Element {
       </section>
       {!transitionCode && (
         <SlideInspector
+          voiceTakes={snapshot.project.takes ?? []}
+          addTake={project.importTake}
+          busy={busy}
           definition={snapshot.project.scenes?.[slide.scene?.definitionId ?? '']}
           updateCustom={(property, value) => {
             edit(

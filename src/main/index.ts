@@ -1,6 +1,7 @@
 import { app, BrowserWindow, protocol } from 'electron';
 import { join } from 'node:path';
 import { integrateAppImage } from './desktop/appimage-menu';
+import { registerVoiceIpc } from './media/register-voice-ipc';
 import { MediaWork } from './media/media-work';
 import { RenderWork } from './source/render-work';
 import { PreviewJobs } from './previews/preview-jobs';
@@ -143,6 +144,7 @@ async function openWindow(): Promise<void> {
   registerDesktopIpc(window);
   registerMedia(window, owner);
   registerFontIpc(window, owner);
+  registerVoiceIpc(window, owner);
   const files = registerFileIpc(window, owner);
   installedUpdates = createInstalledUpdates(() => owner.snapshot().filePath);
   registerUpdateIpc(window, installedUpdates.updates, files.prepareRestart);

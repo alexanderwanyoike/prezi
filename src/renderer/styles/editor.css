@@ -482,3 +482,21 @@ p.editable-scene-text:empty {
   height: 14px;
   accent-color: var(--accent);
 }
+
+.voice-takes {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.voice-takes li {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.voice-take-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -88,6 +88,9 @@ export function useProject() {
     replaceFont: (id: string) => {
       dispatch(() => window.prezi.replaceFont(id));
     },
+    importTake: () => {
+      dispatch(() => window.prezi.importTake());
+    },
     importFont: () => {
       dispatch(() => window.prezi.importFont());
     },

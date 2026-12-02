@@ -50,6 +50,7 @@ export interface DesktopBridge {
   subscribeCommand: (listener: (command: DesktopCommand) => void) => () => void;
   replaceMedia: (slideId: string) => Promise<Result<ProjectSnapshot>>;
   replaceFont: (fontId: string) => Promise<Result<ProjectSnapshot>>;
+  importTake: () => Promise<Result<ProjectSnapshot>>;
   importFont: () => Promise<Result<ProjectSnapshot>>;
   importMedia: (slideId: string) => Promise<Result<ProjectSnapshot>>;
   fullscreen: (enabled: boolean) => Promise<Result<boolean>>;
