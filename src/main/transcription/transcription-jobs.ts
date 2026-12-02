@@ -40,7 +40,7 @@ export class TranscriptionJobs {
     const take = snapshot.project.takes?.find(({ id }) => id === request.takeId);
     const path = this.owner.mediaPath(request.takeId);
     if (!take || !path) return failure('NOT_FOUND', 'The recording no longer exists.');
-    if (snapshot.project.transcripts?.[take.id])
+    if (take.transcriptId)
       return failure('CONFLICT', 'This take already has an immutable transcript.');
     if (this.controllers.size >= 4) return failure('CONFLICT', 'The transcription queue is full.');
     const controller = new AbortController();

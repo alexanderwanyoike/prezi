@@ -13,11 +13,17 @@ export function projectAssets(project: Project): StoredAsset[] {
         ...(project.fonts ?? []),
         ...(project.images ?? []),
         ...(project.takes ?? []),
-        ...Object.values(project.transcripts ?? {}).map(({ id }) => ({
-          id,
-          extension: 'json',
-          name: 'Transcript',
-        })),
+        ...(project.takes ?? []).flatMap(({ transcriptId }) =>
+          transcriptId
+            ? [
+                {
+                  id: transcriptId,
+                  extension: 'json',
+                  name: 'Transcript',
+                },
+              ]
+            : [],
+        ),
       ].map((asset) => [asset.id, asset]),
     ).values(),
   ];

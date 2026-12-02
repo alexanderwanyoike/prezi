@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { voiceDurationLimit } from './voice-take';
+import { voiceDurationLimit, transcriptWordLimit } from './voice-take';
 
 export const transcriptByteLimit = 4 * 1024 * 1024;
-export const transcriptWordLimit = 25000;
+export { transcriptWordLimit } from './voice-take';
 export const transcriptWordSchema = z.object({
   position: z
     .number()

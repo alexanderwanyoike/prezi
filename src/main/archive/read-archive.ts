@@ -119,15 +119,13 @@ export async function readArchive(path: string): Promise<Result<OpenedArchive>> 
               }
             }
             if (asset.extension === 'json') {
-              const registration = Object.entries(project.transcripts ?? {}).find(
-                ([, reference]) => reference.id === asset.id,
-              );
-              const take = project.takes?.find(({ id }) => id === registration?.[0]);
-              if (!registration || !take) throw new Error('A transcript has no take.');
+              const take = project.takes?.find(({ transcriptId }) => transcriptId === asset.id);
+              if (!take || take.transcriptWordCount === undefined)
+                throw new Error('A transcript has no take.');
               const checked = await readTranscriptFile(
                 destination,
                 take.id,
-                registration[1].wordCount,
+                take.transcriptWordCount,
                 take.durationMs,
               );
               if (!checked.ok) throw new Error(checked.error.message);

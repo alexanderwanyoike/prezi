@@ -127,10 +127,10 @@ export class ProjectOwner {
 
   async readTranscript(takeId: string): Promise<Result<TranscriptWord[]>> {
     const take = this.project.takes?.find(({ id }) => id === takeId);
-    const transcript = this.project.transcripts?.[takeId];
-    const path = transcript && this.assets.path(transcript.id);
-    if (!take || !transcript || !path) return failure('NOT_FOUND', 'This take has no transcript.');
-    return readTranscriptFile(path, takeId, transcript.wordCount, take.durationMs);
+    const path = take?.transcriptId && this.assets.path(take.transcriptId);
+    if (!take || take.transcriptWordCount === undefined || !path)
+      return failure('NOT_FOUND', 'This take has no transcript.');
+    return readTranscriptFile(path, takeId, take.transcriptWordCount, take.durationMs);
   }
 
   async installTranscript(
@@ -144,8 +144,7 @@ export class ProjectOwner {
       return failure('CONFLICT', 'The project changed during transcription.');
     const take = this.project.takes?.find(({ id }) => id === takeId);
     if (!take) return failure('NOT_FOUND', 'The take no longer exists.');
-    if (this.project.transcripts?.[takeId])
-      return failure('CONFLICT', 'This take already has a transcript.');
+    if (take.transcriptId) return failure('CONFLICT', 'This take already has a transcript.');
     const id = crypto.randomUUID();
     const written = await this.assets.recordTranscript(id, take, words);
     if (!written.ok) return written;

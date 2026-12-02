@@ -25,11 +25,20 @@ export function applyOperation(project: Project, operation: EditOperation): Resu
   } else if (operation.type === 'addTake') {
     next = { ...project, takes: [...(project.takes ?? []), operation.take] };
   } else if (operation.type === 'setTranscript') {
-    if (project.transcripts?.[operation.takeId])
-      return failure('CONFLICT', 'This transcript is immutable.');
+    const take = project.takes?.find(({ id }) => id === operation.takeId);
+    if (!take) return failure('NOT_FOUND', 'This take does not exist.');
+    if (take.transcriptId) return failure('CONFLICT', 'This transcript is immutable.');
     next = {
       ...project,
-      transcripts: { ...project.transcripts, [operation.takeId]: operation.transcript },
+      takes: project.takes?.map((item) =>
+        item.id === take.id
+          ? {
+              ...item,
+              transcriptId: operation.transcript.id,
+              transcriptWordCount: operation.transcript.wordCount,
+            }
+          : item,
+      ),
     };
   } else if (operation.type === 'replaceFont') {
     if (!project.fonts?.some((font) => font.id === operation.fontId))

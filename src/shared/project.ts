@@ -30,7 +30,6 @@ export const projectSchema = z
     transitionDraft: transitionDraftSchema.optional(),
     fonts: z.array(fontSchema).max(16).optional(),
     takes: z.array(voiceTakeSchema).max(voiceTakeLimit).optional(),
-    transcripts: z.record(z.uuid(), transcriptReferenceSchema).optional(),
     images: z.array(projectImageSchema).max(projectImageLimit).optional(),
     theme: presentationThemeSchema.optional(),
     drafts: z.record(z.uuid(), sceneDraftSchema).optional(),
@@ -72,20 +71,20 @@ export const projectSchema = z
     )
       context.addIssue({ code: 'custom', message: 'Voice take IDs must be unique.' });
     const transcriptIds = new Set<string>();
-    Object.entries(project.transcripts ?? {}).forEach(([takeId, transcript]) => {
+    project.takes?.forEach(({ transcriptId }) => {
+      if (!transcriptId) return;
       if (
-        !takeIds.has(takeId) ||
-        transcriptIds.has(transcript.id) ||
-        takeIds.has(transcript.id) ||
-        imageIds.has(transcript.id) ||
-        ids.has(transcript.id) ||
-        project.slides.some((slide) => slide.media?.id === transcript.id)
+        transcriptIds.has(transcriptId) ||
+        takeIds.has(transcriptId) ||
+        imageIds.has(transcriptId) ||
+        ids.has(transcriptId) ||
+        project.slides.some((slide) => slide.media?.id === transcriptId)
       )
         context.addIssue({
           code: 'custom',
           message: 'Each transcript must belong to one take and have a unique ID.',
         });
-      transcriptIds.add(transcript.id);
+      transcriptIds.add(transcriptId);
     });
     Object.entries(project.scenes ?? {}).forEach(([id, definition]) => {
       const problem = sceneDefinitionProblem(definition);
