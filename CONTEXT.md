@@ -22,3 +22,5 @@ All implementation checkpoints are complete: shared UI/MCP editing, manual Remot
 - Project font: a stable resource ID, detected format, managed disk bytes, optional provenance and supplied licence notice. Theme choices reference registered IDs; runtime loading omits credit text and loads only selected faces.
 
 - Resource replacement: a new managed identity retaining the previous placement/playback and supplied credits. Font replacement updates theme references in the same undo action. Absent assets can be repaired after open; saves remain atomic and require readable referenced resources.
+
+- Connected stage: saved, ordered steps for a custom scene. Each step has an ID, a name, a camera position and a move time. The first step is the opening view. Live start times belong to the presentation position.

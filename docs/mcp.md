@@ -82,3 +82,7 @@ Outputs are numeric: opacity 0 to 1, x/y in slide percentages from -200 to 200, 
 `read_project` exposes transition metadata and properties. `read_source` exposes `transition/definition.json` and `transition/source/<file>`. A raw saved draft uses `setTransitionDraft` and `transition-draft/` source paths. Accepted agent jobs preserve drafts by default.
 
 Human authors use **Code > Transition**, then **Create transition code** or **Edit transition code**. Property changes enter the same saved draft as source edits and take effect through **Apply transition code**. Drafts can contain invalid source/metadata without replacing accepted playback. A changed working version blocks normal Apply; an explicit force apply uses the latest accepted version. The preceding working source and the invalid draft both survive portable save/reopen.
+
+## Connected stage steps
+
+Use `read_slide` to read a custom scene's optional `stage.steps`. Send `{type: "setStageSteps", slideId, steps}` in a normal `edit_project` batch to set its ordered steps. Each step has a unique UUID `id`, a nonempty `name`, `camera: {x, y, zoom}` and `moveMs`. The stage supports 1 to 100 steps. The opening view has `moveMs: 0`. Send `steps: null` to remove the stage. Save the project as `.prezi` to keep connected content.
