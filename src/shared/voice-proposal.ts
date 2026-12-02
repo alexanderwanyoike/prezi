@@ -15,7 +15,7 @@ export interface VoiceProposalJob {
   revision: number;
   slideId: string;
   phrases: VoicePhrase[];
-  state: 'queued' | 'running' | 'complete' | 'failed' | 'cancelled' | 'stale';
+  state: 'queued' | 'running' | 'complete' | 'failed' | 'cancelled' | 'stale' | 'approved';
   durationMs?: number;
   error?: AppError;
 }

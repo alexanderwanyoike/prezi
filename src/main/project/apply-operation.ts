@@ -111,6 +111,11 @@ export function applyOperation(project: Project, operation: EditOperation): Resu
       case 'setStageSteps': {
         if (!slide.scene)
           return failure('INVALID_INPUT', 'A connected stage needs a custom scene.');
+        if (!operation.steps && slide.stage?.phrases?.length)
+          return failure(
+            'INVALID_INPUT',
+            'Undo the approved voice track before removing the stage.',
+          );
         const updated = { ...slide };
         if (operation.steps) updated.stage = { ...slide.stage, steps: operation.steps };
         else delete updated.stage;
@@ -136,9 +141,16 @@ export function applyOperation(project: Project, operation: EditOperation): Resu
         break;
       }
       case 'duplicateSlide':
+        if (slide.stage?.phrases?.length)
+          return failure('INVALID_INPUT', 'A slide with approved voice cannot be duplicated.');
         slides.splice(index + 1, 0, { ...slide, id: operation.newId });
         break;
       case 'deleteSlide':
+        if (slide.stage?.phrases?.length)
+          return failure(
+            'INVALID_INPUT',
+            'Undo the approved voice track before deleting the slide.',
+          );
         slides.splice(index, 1);
         drafts = withoutSceneDraft(drafts, slide.id);
         break;

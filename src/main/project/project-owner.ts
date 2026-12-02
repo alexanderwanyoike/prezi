@@ -4,6 +4,8 @@ import { extname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { MediaWork } from '../media/media-work';
 import { RenderWork } from '../source/render-work';
+import { voicePhrasesSchema } from '../../shared/voice-phrase';
+import type { VoicePhrase } from '../../shared/voice-phrase';
 import { voiceTakeLimit } from '../../shared/voice-take';
 import { readTranscriptFile } from '../transcription/transcript-file';
 import type { TranscriptWord } from '../../shared/transcript';
@@ -123,6 +125,40 @@ export class ProjectOwner {
     )
       ? this.assets.path(id)
       : undefined;
+  }
+
+  approveVoiceTrack(
+    slideId: string,
+    expectedRevision: number,
+    phrases: readonly VoicePhrase[],
+  ): Result<ProjectSnapshot> {
+    if (this.restarting || this.fileBusy || expectedRevision !== this.revision)
+      return failure('CONFLICT', 'The project changed before voice approval.');
+    const slide = this.project.slides.find(({ id }) => id === slideId);
+    if (!slide?.stage) return failure('NOT_FOUND', 'The connected stage no longer exists.');
+    const { stage } = slide;
+    const checked = voicePhrasesSchema.safeParse(phrases);
+    if (!checked.success) return failure('INVALID_INPUT', 'The voice phrases are invalid.');
+    const next = {
+      ...this.project,
+      slides: this.project.slides.map((item) =>
+        item.id === slideId ? { ...slide, stage: { ...stage, phrases: checked.data } } : item,
+      ),
+    };
+    if (!projectSchema.safeParse(next).success)
+      return failure('INVALID_INPUT', 'The approved phrases reference invalid takes.');
+    if (!this.withinContentBudget(next))
+      return failure('INVALID_INPUT', 'The project exceeds its 8 MiB content budget.');
+    this.past.push({ project: this.project, label: 'Approve voice track' });
+    this.past = this.past.slice(-50);
+    this.future = [];
+    this.editGroup = null;
+    this.project = next;
+    this.revision += 1;
+    this.listeners.forEach((listener) => {
+      listener(this.snapshot());
+    });
+    return { ok: true, value: this.snapshot() };
   }
 
   async readTranscript(takeId: string): Promise<Result<TranscriptWord[]>> {
