@@ -134,6 +134,30 @@ test('proposes adjustable phrases from two takes without editing the saved proje
         phrases: [{ ...phrases[0], firstWord: 10, lastWord: 10 }],
       }),
     ).toMatchObject({ ok: false });
+    expect(
+      jobs.submit({
+        ...request,
+        requestId: 'proposal:oversized',
+        phrases: Array.from({ length: 101 }, (_, index) => ({
+          ...phrases[index % 2],
+          id: crypto.randomUUID(),
+        })),
+      }),
+    ).toMatchObject({ ok: false });
+    expect(jobs.submit({ ...request, requestId: 'proposal:third' }).ok).toBe(true);
+    expect(jobs.submit({ ...request, requestId: 'proposal:fourth' }).ok).toBe(true);
+    expect(jobs.submit({ ...request, requestId: 'proposal:excess' })).toMatchObject({
+      ok: false,
+      error: { code: 'CONFLICT' },
+    });
+    expect(jobs.cancel('proposal:third')).toMatchObject({
+      ok: true,
+      value: { state: 'cancelled' },
+    });
+    expect(jobs.cancel('proposal:fourth')).toMatchObject({
+      ok: true,
+      value: { state: 'cancelled' },
+    });
     const savePath = join(directory, 'project.prezi');
     expect((await owner.save(savePath)).ok).toBe(true);
     expect(owner.snapshot().project).toEqual(before.project);
@@ -150,6 +174,23 @@ test('proposes adjustable phrases from two takes without editing the saved proje
     await vi.waitFor(async () => {
       await expect(access(audio)).rejects.toThrow();
     });
+    const closing = {
+      ...request,
+      requestId: 'proposal:closing',
+      expectedRevision: owner.snapshot().revision,
+    };
+    expect(jobs.submit(closing).ok).toBe(true);
+    await vi.waitFor(() => {
+      expect(jobs.read(closing.requestId)).toMatchObject({
+        ok: true,
+        value: { state: 'complete' },
+      });
+    });
+    const closingAudio = jobs.audioPath(closing.requestId);
+    if (!closingAudio) throw new Error('Missing proposal audio');
+    await jobs.dispose();
+    await expect(access(closingAudio)).rejects.toThrow();
+    expect(jobs.read(closing.requestId)).toMatchObject({ ok: false });
   } finally {
     await jobs.dispose();
     await owner.dispose();
