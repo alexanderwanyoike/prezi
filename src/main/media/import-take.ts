@@ -7,8 +7,20 @@ import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
 import type { MediaTool } from './media-work';
 
+const demuxers = {
+  wav: 'wav',
+  mp3: 'mp3',
+  m4a: 'mov',
+  aac: 'aac',
+  flac: 'flac',
+  ogg: 'ogg',
+  opus: 'ogg',
+  webm: 'matroska',
+  '3gp': 'mov',
+} as const;
+
 const probeSchema = z.object({
-  format: z.object({ duration: z.coerce.number().finite().positive() }),
+  format: z.object({ duration: z.coerce.number().positive() }),
   streams: z.array(z.object({ codec_type: z.string() })),
 });
 
@@ -30,6 +42,14 @@ export async function importTakeFile(
     await copyFile(path, target);
     if ((await stat(target)).size > voiceByteLimit)
       return failure('INVALID_INPUT', 'The audio file exceeds 512 MiB.');
+    const input = [
+      '-protocol_whitelist',
+      'file,pipe',
+      '-f',
+      demuxers[extension.data],
+      '-i',
+      target,
+    ];
     const probe = await tool({
       command: 'ffprobe',
       args: [
@@ -39,7 +59,7 @@ export async function importTakeFile(
         'format=duration:stream=codec_type',
         '-of',
         'json',
-        target,
+        ...input,
       ],
       timeoutMs: 30000,
     });
@@ -58,19 +78,7 @@ export async function importTakeFile(
       return failure('INVALID_INPUT', 'Audio recording length must be at most one hour.');
     const decoded = await tool({
       command: 'ffmpeg',
-      args: [
-        '-nostdin',
-        '-v',
-        'error',
-        '-xerror',
-        '-i',
-        target,
-        '-map',
-        '0:a:0',
-        '-f',
-        'null',
-        '-',
-      ],
+      args: ['-nostdin', '-v', 'error', '-xerror', ...input, '-map', '0:a:0', '-f', 'null', '-'],
       timeoutMs: 120000,
     });
     if (!decoded.ok) return decoded;
