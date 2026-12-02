@@ -34,7 +34,7 @@ test('makes and adjusts a voice proposal through real MCP without changing the p
         name: 'import_take',
         arguments: { path, expectedRevision, requestId: crypto.randomUUID() },
       });
-      const value = takeResult.parse(imported.structuredContent).result.value;
+      const { value } = takeResult.parse(imported.structuredContent).result;
       const take = value.project.takes.at(-1);
       if (!take) throw new Error('Missing take');
       const jobId = `transcript:${crypto.randomUUID()}`;
@@ -73,7 +73,7 @@ test('makes and adjusts a voice proposal through real MCP without changing the p
         firstWord: 3,
         lastWord: 4,
         startMs: 900,
-        endMs: 2200,
+        endMs: 3550,
       },
     ];
     const propose = async (requestId: string, cuts: typeof phrases) => {

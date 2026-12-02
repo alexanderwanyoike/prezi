@@ -113,7 +113,7 @@ test('proposes adjustable phrases from two takes without editing the saved proje
     expect(owner.snapshot()).toEqual(before);
     const audio = jobs.audioPath(request.requestId);
     if (!audio) throw new Error('Missing proposal audio');
-    expect(await access(audio)).toBeUndefined();
+    await access(audio);
     const adjusted = {
       ...request,
       requestId: 'proposal:adjusted',
