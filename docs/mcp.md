@@ -114,3 +114,9 @@ Voice tracks use ordered cuts from the copied recordings. The shared join operat
 ### Suggest cuts
 
 Call `suggest_cuts` with a `cuts:` request ID, current revision, take ID, and zero-based `firstWord` and `lastWord` from the transcript. Poll `read_job` or use `cancel_job`. Prezi checks up to 500 ms outside each word boundary, within the recording and before any adjacent word. It uses FFmpeg `silencedetect` to find pauses of at least 80 ms below -40 dB. The response has suggested `startMs` and `endMs` and a source for each. A `word` source means no suitable pause was found, so that suggestion is less certain. The agent may adjust the times. This operation never changes the project. The owner must listen to every cut before approving it.
+
+## Voice proposals
+
+Call `propose_voice_track` with a `proposal:` request ID, the current revision, a connected slide ID and an ordered list of phrases. Each phrase has its own UUID `id`, `takeId`, zero-based `firstWord` and `lastWord`, and exact `startMs` and `endMs` in the original recording. Adjust a cut by submitting a new proposal with the same phrase IDs. The boundaries must be within 500 ms of and overlap the chosen words. The track has at most 100 phrases, at most one hour, and a session has at most four active proposals.
+
+Poll `read_job` with the proposal ID. Completed proposals contain the exact phrase list and audio length. The audio is a temporary WAV file. A project revision change marks an active proposal stale and deletes its audio. `cancel_job` discards a proposal. The project and Undo history do not change. Proposals and their temporary audio are lost on exit. The agent can propose, but cannot approve a track. Only the owner can approve it in Prezi.
