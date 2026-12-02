@@ -31,7 +31,7 @@ async function systemctl(args: string[]): Promise<string | null> {
       maxBuffer: 16384,
       windowsHide: true,
     });
-    return stdout.trim();
+    return stdout.trim() || null;
   } catch {
     return null;
   }

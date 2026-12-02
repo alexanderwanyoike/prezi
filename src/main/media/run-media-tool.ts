@@ -31,7 +31,8 @@ export async function runMediaTool(
   request: MediaToolRequest,
   signal: AbortSignal,
 ): Promise<Result<MediaToolOutput>> {
-  if (signal.aborted) return failure('CANCELLED', 'Media work was cancelled.');
+  const cancelled = () => signal.aborted;
+  if (cancelled()) return failure('CANCELLED', 'Media work was cancelled.');
   const memoryMb = request.memoryMb ?? 1024;
   if (
     !Number.isSafeInteger(memoryMb) ||
@@ -44,7 +45,7 @@ export async function runMediaTool(
     return failure('INVALID_INPUT', 'The media tool limits are invalid.');
   const executable = await locateMediaTool(request.command);
   if (!executable.ok) return executable;
-  if (signal.aborted) return failure('CANCELLED', 'Media work was cancelled.');
+  if (cancelled()) return failure('CANCELLED', 'Media work was cancelled.');
 
   const unit =
     process.platform === 'linux' ? `prezi-media-${crypto.randomUUID()}.service` : undefined;
@@ -93,7 +94,7 @@ export async function runMediaTool(
         await stop();
         return;
       }
-      if (!group) group = await mediaUnitProperty(unit, 'ControlGroup');
+      group ??= await mediaUnitProperty(unit, 'ControlGroup');
       if (!group) return;
       const memory = await mediaMemory(group);
       if (!memory) return;
@@ -141,7 +142,7 @@ export async function runMediaTool(
           if (stopped) await stopMediaUnit(unit);
           await releaseMediaUnit(unit);
         }
-        if (signal.aborted) return failure('CANCELLED', 'Media work was cancelled.');
+        if (cancelled()) return failure('CANCELLED', 'Media work was cancelled.');
         if (stopped) return { ok: false, error: stopped };
         if (status === 'oom-kill')
           return failure('IO_ERROR', 'The media tool reached its memory limit.');
