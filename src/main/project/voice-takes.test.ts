@@ -35,7 +35,8 @@ test('imports two unmodified takes, retries, undoes and reopens a moved archive'
     expect(first).toMatchObject({ ok: true, value: { revision: 1 } });
     expect(await owner.importTake(firstPath, 0, 'first')).toEqual(first);
     expect(await owner.importTake(secondPath, 0, 'stale')).toMatchObject({
-      ok: false, error: { code: 'CONFLICT' },
+      ok: false,
+      error: { code: 'CONFLICT' },
     });
     expect(await owner.importTake(secondPath, 1, 'second')).toMatchObject({ ok: true });
     const { takes } = owner.snapshot().project;
@@ -51,12 +52,17 @@ test('imports two unmodified takes, retries, undoes and reopens a moved archive'
     await rename(saved, moved);
     await rm(firstPath);
     await rm(secondPath);
-    expect(await reopened.open(moved, 0)).toMatchObject({ ok: true, value: { project: { takes } } });
-    await Promise.all((takes ?? []).map(async ({ id }) => {
-      const path = reopened.mediaPath(id);
-      if (!path) throw new Error('Missing take');
-      expect(await readFile(path)).toEqual(original);
-    }));
+    expect(await reopened.open(moved, 0)).toMatchObject({
+      ok: true,
+      value: { project: { takes } },
+    });
+    await Promise.all(
+      (takes ?? []).map(async ({ id }) => {
+        const path = reopened.mediaPath(id);
+        if (!path) throw new Error('Missing take');
+        expect(await readFile(path)).toEqual(original);
+      }),
+    );
   } finally {
     await owner.dispose();
     await reopened.dispose();
