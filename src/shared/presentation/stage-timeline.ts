@@ -44,3 +44,39 @@ export function timelineClock(timeline: readonly StepRange[], frame: number): St
     seekVersion: 0,
   };
 }
+
+export interface StepPreviewTarget {
+  stepId: string;
+  timeMs: number;
+}
+
+export interface StagePreviewPlan extends StepPreviewTarget {
+  frame: number;
+  clock: StageClock;
+}
+
+export function stagePreviewPlan(
+  steps: readonly ConnectedStep[],
+  target?: StepPreviewTarget,
+): Result<StagePreviewPlan> {
+  const timeline = stageTimeline(steps);
+  if (!timeline.ok) return timeline;
+  const range = target
+    ? timeline.value.find(({ step }) => step.id === target.stepId)
+    : timeline.value[0];
+  if (!range) return failure('NOT_FOUND', 'The connected step does not exist.');
+  const timeMs = target?.timeMs ?? 0;
+  if (!Number.isSafeInteger(timeMs) || timeMs < 0 || timeMs > range.step.moveMs)
+    return failure('INVALID_INPUT', 'The preview time must be within the step move.');
+  const frame =
+    timeMs === range.step.moveMs ? range.end : range.start + Math.floor((timeMs * stageFps) / 1000);
+  return {
+    ok: true,
+    value: {
+      stepId: range.step.id,
+      timeMs,
+      frame,
+      clock: timelineClock(timeline.value, frame),
+    },
+  };
+}

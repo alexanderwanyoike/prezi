@@ -2,6 +2,8 @@ import type { BrowserWindow } from 'electron';
 import { setTimeout as pause } from 'node:timers/promises';
 import { z } from 'zod';
 import type { Project } from '../../shared/project';
+import type { StagePreviewPlan } from '../../shared/presentation/stage-timeline';
+import { waitForConnectedFrame } from '../rendering/connected-frame';
 import type { PreviewImage } from '../../shared/preview';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
@@ -32,6 +34,7 @@ export async function captureSlide(
   reveal: number,
   signal: AbortSignal,
   editorPid: number,
+  connected?: StagePreviewPlan,
 ): Promise<Result<PreviewImage>> {
   if (signal.aborted) return failure('CANCELLED', 'Preview capture was cancelled.');
   const slide = project.slides.find((item) => item.id === slideId);
@@ -48,6 +51,9 @@ export async function captureSlide(
       failed: { code: 'IO_ERROR', message: 'The isolated preview renderer could not finish.' },
     },
     async (window) => {
+      const request = connected
+        ? { probeId: crypto.randomUUID(), frame: connected.frame }
+        : undefined;
       const state = {
         theme: project.theme,
         fonts: project.fonts?.map(({ id, name, extension }) => ({ id, name, extension })),
@@ -56,7 +62,12 @@ export async function captureSlide(
         body: slide.body,
         reveal,
         reveals: slide.reveals,
-        probeFrame: 11,
+        ...(connected && slide.stage && request
+          ? {
+              stage: { steps: slide.stage.steps, clock: connected.clock, playing: false },
+              probeId: request.probeId,
+            }
+          : { probeFrame: 11 }),
         properties: slide.scene?.properties ?? {},
         media: slide.media ?? null,
         editing: false,
@@ -78,7 +89,9 @@ export async function captureSlide(
       await window.webContents.executeJavaScript(
         `window.postMessage(${JSON.stringify(message)},'*');`,
       );
-      const ready = await waitForImage(window);
+      const ready = request
+        ? await waitForConnectedFrame(window, request, signal)
+        : await waitForImage(window);
       if (!ready.ok) return ready;
       const native = await window.webContents.capturePage(undefined, {
         stayHidden: true,
