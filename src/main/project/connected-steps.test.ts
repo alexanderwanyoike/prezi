@@ -105,3 +105,45 @@ test('keeps version 1 for ordinary projects and refuses connected data in legacy
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('rejects invalid steps and stale edits, retries safely and records one Undo entry', async () => {
+  const { owner, slide } = projectWithScene();
+  try {
+    const steps = connectedSteps();
+    const first = steps[0];
+    if (!first) throw new Error('Missing first step');
+    const request = {
+      requestId: 'add-stage',
+      expectedRevision: 1,
+      label: 'Set connected steps',
+      operations: [{ type: 'setStageSteps', slideId: slide.id, steps }],
+    };
+    const before = owner.snapshot();
+    const malformed = [
+      [],
+      [first, first],
+      [{ ...first, moveMs: 1 }],
+      [{ ...first, camera: { x: 0, y: 0, zoom: 0 } }],
+      Array.from({ length: 101 }, () => ({ ...first, id: crypto.randomUUID() })),
+    ];
+    malformed.forEach((invalid) => {
+      expect(
+        owner.edit({
+          ...request,
+          operations: [{ ...request.operations[0], steps: invalid }],
+        }),
+      ).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+    });
+    expect(owner.snapshot()).toEqual(before);
+    expect(owner.edit({ ...request, expectedRevision: 0 })).toMatchObject({
+      ok: false,
+      error: { code: 'CONFLICT' },
+    });
+    const applied = owner.edit(request);
+    expect(applied).toMatchObject({ ok: true, value: { revision: 2, undoLabel: request.label } });
+    expect(owner.edit(request)).toEqual(applied);
+    expect(owner.undo(2)).toMatchObject({ ok: true, value: { project: before.project } });
+  } finally {
+    await owner.dispose();
+  }
+});
