@@ -33,7 +33,7 @@ export class VoiceProposalJobs {
   ) {
     this.unsubscribe = owner.subscribe(({ revision }) => {
       this.records.forEach((entry) => {
-        if (active(entry) && entry.job.revision !== revision) this.stop(entry, 'stale');
+        if (active(entry) && entry.job.revision !== revision) this.stop(entry.job.id, 'stale');
       });
     });
   }
@@ -100,7 +100,7 @@ export class VoiceProposalJobs {
           this.owner.snapshot().revision !== job.revision
         ) {
           if (result.ok) await result.value.dispose();
-          if (active(entry)) this.stop(entry, 'stale');
+          if (active(entry)) this.stop(entry.job.id, 'stale');
         } else if (result.ok) {
           entry.audio = result.value;
           job.durationMs = result.value.durationMs;
@@ -134,11 +134,13 @@ export class VoiceProposalJobs {
 
   cancel(id: string): Result<VoiceProposalJob> {
     const entry = this.records.get(id);
-    if (entry && active(entry)) this.stop(entry, 'cancelled');
+    if (entry && active(entry)) this.stop(entry.job.id, 'cancelled');
     return this.read(id);
   }
 
-  private stop(entry: RecordEntry, state: 'stale' | 'cancelled'): void {
+  private stop(id: string, state: 'stale' | 'cancelled'): void {
+    const entry = this.records.get(id);
+    if (!entry) return;
     entry.controller.abort();
     entry.job.state = state;
     const { audio } = entry;
@@ -163,7 +165,7 @@ export class VoiceProposalJobs {
   async dispose(): Promise<void> {
     this.unsubscribe();
     this.records.forEach((entry) => {
-      if (active(entry)) this.stop(entry, 'cancelled');
+      if (active(entry)) this.stop(entry.job.id, 'cancelled');
     });
     await Promise.allSettled(this.running);
     this.records.clear();

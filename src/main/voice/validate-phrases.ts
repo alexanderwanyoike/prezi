@@ -14,7 +14,7 @@ export function checkPhraseRegistration(
     (result, phrase) => {
       if (!result.ok) return result;
       const take = takes.find(({ id }) => id === phrase.takeId);
-      if (!take || take.transcriptWordCount === undefined)
+      if (take?.transcriptWordCount === undefined)
         return failure('NOT_FOUND', 'A voice take or its transcript is missing.');
       if (phrase.lastWord >= take.transcriptWordCount || phrase.endMs > take.durationMs)
         return failure('INVALID_INPUT', 'A phrase has words or times outside its take.');
