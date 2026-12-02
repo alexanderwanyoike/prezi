@@ -94,3 +94,5 @@ Wrap the moving world in `<Camera>` from `prezi`. The camera uses the saved step
 ## Shared project images
 
 Use `import_image` with an absolute path, the current revision, a request ID and optional `credit`. The project supports 32 images. The same 32 MiB, 8192-pixel and 32-megapixel limits as slide images apply. Read `read_project.project.images` for IDs and credits. In a custom scene, use `<ProjectImage id="image UUID" alt="Description" style={{width: 640}} />`. Missing or unreadable images cause a scene error. Images use the version 2 archive and move with the project.
+
+Connected scene compilation checks the opening view and the start, middle and end of each later step. The check uses a fixed sequence of step starts with the saved move times. It rejects a sequence that exceeds the one-hour frame limit. Each frame reply must identify the requested frame and request ID. A failed check includes the step name and elapsed time, and retains the previous working source.
