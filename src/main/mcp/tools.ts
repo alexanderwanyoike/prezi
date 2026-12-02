@@ -1,18 +1,14 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import type { JobServices } from './job-services';
 import { isAbsolute } from 'node:path';
 import { assetCreditSchema } from '../../shared/asset-credit';
 import { registerCutSuggestionTools } from './cut-suggestion-tools';
-import type { CutSuggestionJobs } from '../voice/cut-suggestion-jobs';
 import { registerTranscriptionTools } from './transcription-tools';
-import type { TranscriptionJobs } from '../transcription/transcription-jobs';
 import { registerFontTools } from './font-tools';
 import { registerSceneTools } from './scene-tools';
 import { registerPreviewTools } from './preview-tools';
-import type { PreviewJobs } from '../previews/preview-jobs';
-import type { TransitionJobs } from '../transitions/transition-jobs';
 import { registerTransitionTools } from './transition-tools';
-import type { SceneJobs } from '../source/scene-jobs';
 import { presentationTheme } from '../../shared/presentation-theme';
 import { projectSources } from '../../shared/project-sources';
 import { failure } from '../../shared/result';
@@ -79,11 +75,7 @@ function toolResult(result: Result<unknown>) {
 export function createToolServer(
   owner: ProjectOwner,
   workspace: WorkspaceOwner,
-  jobs?: SceneJobs,
-  previews?: PreviewJobs,
-  transitions?: TransitionJobs,
-  transcriptions?: TranscriptionJobs,
-  cuts?: CutSuggestionJobs,
+  services: JobServices = {},
 ): McpServer {
   function changed(result: Result<ProjectSnapshot>) {
     return toolResult(
@@ -293,10 +285,11 @@ export function createToolServer(
       (input) => changed(owner[direction](input.expectedRevision, input.requestId)),
     );
   });
+  const { scenes, previews, transitions, transcriptions, cuts } = services;
   if (previews) registerPreviewTools(server, previews);
   if (transitions) registerTransitionTools(server, transitions);
   if (transcriptions) registerTranscriptionTools(server, owner, transcriptions);
   if (cuts) registerCutSuggestionTools(server, cuts);
-  if (jobs) registerSceneTools(server, jobs, previews, transitions, transcriptions, cuts);
+  if (scenes) registerSceneTools(server, scenes, services);
   return server;
 }

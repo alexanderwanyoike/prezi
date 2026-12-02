@@ -137,16 +137,13 @@ async function openWindow(): Promise<void> {
     transitionJobs?.dispose();
     app.quit();
   });
-  const connected = await startMcp(
-    owner,
-    app.getPath('userData'),
-    workspace,
-    sceneJobs,
-    previewJobs,
-    transitionJobs,
-    transcriptionJobs,
-    cutSuggestionJobs,
-  );
+  const connected = await startMcp(owner, app.getPath('userData'), workspace, {
+    scenes: sceneJobs,
+    previews: previewJobs,
+    transitions: transitionJobs,
+    transcriptions: transcriptionJobs,
+    cuts: cutSuggestionJobs,
+  });
   if (connected.ok) mcp = connected.value;
   else process.stderr.write(`${connected.error.message}\n`);
   registerConnectionIpc(window, connected);
