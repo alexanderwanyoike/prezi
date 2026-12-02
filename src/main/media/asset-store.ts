@@ -6,6 +6,8 @@ import type { FontCredit, ProjectFont } from '../../shared/fonts';
 import { validateImage } from './validate-image';
 import { importTakeFile } from './import-take';
 import type { MediaWork } from './media-work';
+import { writeTranscriptFile } from '../transcription/transcript-file';
+import type { TranscriptWord } from '../../shared/transcript';
 import type { VoiceTake } from '../../shared/voice-take';
 import { importFontFile } from './import-font';
 import { mediaSchema } from '../../shared/media';
@@ -39,6 +41,28 @@ export class AssetStore {
     assets.forEach((asset) => {
       this.paths.set(asset.id, join(`${path}.assets`, `${asset.id}.${asset.extension}`));
     });
+  }
+
+  async recordTranscript(
+    id: string,
+    take: VoiceTake,
+    words: TranscriptWord[],
+  ): Promise<Result<void>> {
+    const path = join(this.root, `${id}.json`);
+    try {
+      await mkdir(this.root, { recursive: true });
+      const result = await writeTranscriptFile(path, take.id, words, take.durationMs);
+      if (result.ok) this.register(id, path);
+      return result;
+    } catch {
+      return failure('IO_ERROR', 'Could not store the transcript.');
+    }
+  }
+
+  async discardTranscript(id: string): Promise<void> {
+    const path = this.paths.get(id);
+    if (path) await rm(path, { force: true }).catch(() => undefined);
+    this.paths.delete(id);
   }
 
   async importTake(path: string, work: MediaWork): Promise<Result<VoiceTake>> {

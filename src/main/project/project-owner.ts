@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import { MediaWork } from '../media/media-work';
 import { RenderWork } from '../source/render-work';
 import { voiceTakeLimit } from '../../shared/voice-take';
+import { readTranscriptFile } from '../transcription/transcript-file';
+import type { TranscriptWord } from '../../shared/transcript';
 import type { VoiceTake } from '../../shared/voice-take';
 import {
   imageExtensionSchema,
@@ -116,9 +118,56 @@ export class ProjectOwner {
   private readonly assets = new AssetStore();
 
   mediaPath(id: string): string | undefined {
-    return projectAssets(this.project).some((asset) => asset.id === id)
+    return projectAssets(this.project).some(
+      (asset) => asset.id === id && asset.extension !== 'json',
+    )
       ? this.assets.path(id)
       : undefined;
+  }
+
+  async readTranscript(takeId: string): Promise<Result<TranscriptWord[]>> {
+    const take = this.project.takes?.find(({ id }) => id === takeId);
+    const transcript = this.project.transcripts?.[takeId];
+    const path = transcript && this.assets.path(transcript.id);
+    if (!take || !transcript || !path) return failure('NOT_FOUND', 'This take has no transcript.');
+    return readTranscriptFile(path, takeId, transcript.wordCount, take.durationMs);
+  }
+
+  async installTranscript(
+    takeId: string,
+    expectedRevision: number,
+    words: TranscriptWord[],
+    signal: AbortSignal,
+  ): Promise<Result<ProjectSnapshot>> {
+    if (signal.aborted) return failure('CANCELLED', 'Transcription cancelled.');
+    if (this.restarting || this.fileBusy || expectedRevision !== this.revision)
+      return failure('CONFLICT', 'The project changed during transcription.');
+    const take = this.project.takes?.find(({ id }) => id === takeId);
+    if (!take) return failure('NOT_FOUND', 'The take no longer exists.');
+    if (this.project.transcripts?.[takeId])
+      return failure('CONFLICT', 'This take already has a transcript.');
+    const id = crypto.randomUUID();
+    const written = await this.assets.recordTranscript(id, take, words);
+    if (!written.ok) return written;
+    const result = signal.aborted
+      ? failure('CANCELLED', 'Transcription cancelled.')
+      : this.fileBusy
+        ? failure('CONFLICT', 'Another file operation is running.')
+        : this.edit(
+            {
+              requestId: crypto.randomUUID(),
+              expectedRevision,
+              label: 'Transcribe voice take',
+              operations: [
+                { type: 'setTranscript', takeId, transcript: { id, wordCount: words.length } },
+              ],
+            },
+            undefined,
+            undefined,
+            id,
+          );
+    if (!result.ok) await this.assets.discardTranscript(id);
+    return result;
   }
 
   dispose(): Promise<Result<void>> {
@@ -605,7 +654,12 @@ export class ProjectOwner {
 
   private editGroup: { id: string; revision: number } | null = null;
 
-  edit(input: unknown, historyGroup?: string, importedTake?: VoiceTake): Result<ProjectSnapshot> {
+  edit(
+    input: unknown,
+    historyGroup?: string,
+    importedTake?: VoiceTake,
+    installedTranscriptId?: string,
+  ): Result<ProjectSnapshot> {
     if (historyGroup !== undefined && !z.uuid().safeParse(historyGroup).success)
       return failure('INVALID_INPUT', 'The editor history group is invalid.');
     const parsed = editRequestSchema.safeParse(input);
@@ -637,6 +691,15 @@ export class ProjectOwner {
       )
     )
       return failure('INVALID_INPUT', 'Use voice import to register a recording.');
+    if (
+      parsed.data.operations.some(
+        (operation) =>
+          operation.type === 'setTranscript' &&
+          (operation.transcript.id !== installedTranscriptId ||
+            !this.assets.path(operation.transcript.id)),
+      )
+    )
+      return failure('INVALID_INPUT', 'Use transcription to register a transcript.');
     const problem = parsed.data.operations.reduce<Result<Project>>(
       (result, operation) => (result.ok ? applyOperation(result.value, operation) : result),
       { ok: true, value: this.project },

@@ -24,6 +24,13 @@ export function applyOperation(project: Project, operation: EditOperation): Resu
     next = { ...project, images: [...(project.images ?? []), operation.image] };
   } else if (operation.type === 'addTake') {
     next = { ...project, takes: [...(project.takes ?? []), operation.take] };
+  } else if (operation.type === 'setTranscript') {
+    if (project.transcripts?.[operation.takeId])
+      return failure('CONFLICT', 'This transcript is immutable.');
+    next = {
+      ...project,
+      transcripts: { ...project.transcripts, [operation.takeId]: operation.transcript },
+    };
   } else if (operation.type === 'replaceFont') {
     if (!project.fonts?.some((font) => font.id === operation.fontId))
       return failure('NOT_FOUND', 'The font no longer exists.');

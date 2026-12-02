@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { transcriptReferenceSchema } from './transcript';
 import { voiceTakeSchema, voiceTakeLimit } from './voice-take';
 import { projectImageSchema, projectImageLimit } from './project-image';
 import { referenceSourcesSchema } from './reference-sources';
@@ -29,6 +30,7 @@ export const projectSchema = z
     transitionDraft: transitionDraftSchema.optional(),
     fonts: z.array(fontSchema).max(16).optional(),
     takes: z.array(voiceTakeSchema).max(voiceTakeLimit).optional(),
+    transcripts: z.record(z.uuid(), transcriptReferenceSchema).optional(),
     images: z.array(projectImageSchema).max(projectImageLimit).optional(),
     theme: presentationThemeSchema.optional(),
     drafts: z.record(z.uuid(), sceneDraftSchema).optional(),
@@ -69,6 +71,22 @@ export const projectSchema = z
       project.slides.some((slide) => slide.media && takeIds.has(slide.media.id))
     )
       context.addIssue({ code: 'custom', message: 'Voice take IDs must be unique.' });
+    const transcriptIds = new Set<string>();
+    Object.entries(project.transcripts ?? {}).forEach(([takeId, transcript]) => {
+      if (
+        !takeIds.has(takeId) ||
+        transcriptIds.has(transcript.id) ||
+        takeIds.has(transcript.id) ||
+        imageIds.has(transcript.id) ||
+        ids.has(transcript.id) ||
+        project.slides.some((slide) => slide.media?.id === transcript.id)
+      )
+        context.addIssue({
+          code: 'custom',
+          message: 'Each transcript must belong to one take and have a unique ID.',
+        });
+      transcriptIds.add(transcript.id);
+    });
     Object.entries(project.scenes ?? {}).forEach(([id, definition]) => {
       const problem = sceneDefinitionProblem(definition);
       if (problem || id !== definition.id)
@@ -136,6 +154,11 @@ export const editRequestSchema = z.object({
         z.object({ type: z.literal('addFont'), font: fontSchema }),
         z.object({ type: z.literal('addImage'), image: projectImageSchema }),
         z.object({ type: z.literal('addTake'), take: voiceTakeSchema }),
+        z.object({
+          type: z.literal('setTranscript'),
+          takeId: z.uuid(),
+          transcript: transcriptReferenceSchema,
+        }),
         z.object({ type: z.literal('replaceFont'), fontId: z.uuid(), font: fontSchema }),
         z.object({
           type: z.literal('updateFont'),
