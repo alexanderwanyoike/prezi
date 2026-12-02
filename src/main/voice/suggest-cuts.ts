@@ -21,6 +21,7 @@ export function suggestCuts(
   signal: AbortSignal,
   started?: () => void,
 ): Promise<Result<CutSuggestion>> {
+  const cancelled = () => signal.aborted;
   const { take, words, path, firstWord, lastWord } = input;
   const first = words[firstWord];
   const last = words[lastWord];
@@ -46,7 +47,7 @@ export function suggestCuts(
         first.startMs,
       );
       if (!start.ok) return start;
-      if (signal.aborted) return failure('CANCELLED', 'Cut suggestions cancelled.');
+      if (cancelled()) return failure('CANCELLED', 'Cut suggestions cancelled.');
       const end = await findPause(
         tool,
         path,
@@ -60,6 +61,7 @@ export function suggestCuts(
         last.endMs,
       );
       if (!end.ok) return end;
+      if (cancelled()) return failure('CANCELLED', 'Cut suggestions cancelled.');
       return {
         ok: true,
         value: {

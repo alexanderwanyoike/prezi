@@ -2,6 +2,8 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { isAbsolute } from 'node:path';
 import { assetCreditSchema } from '../../shared/asset-credit';
+import { registerCutSuggestionTools } from './cut-suggestion-tools';
+import type { CutSuggestionJobs } from '../voice/cut-suggestion-jobs';
 import { registerTranscriptionTools } from './transcription-tools';
 import type { TranscriptionJobs } from '../transcription/transcription-jobs';
 import { registerFontTools } from './font-tools';
@@ -81,6 +83,7 @@ export function createToolServer(
   previews?: PreviewJobs,
   transitions?: TransitionJobs,
   transcriptions?: TranscriptionJobs,
+  cuts?: CutSuggestionJobs,
 ): McpServer {
   function changed(result: Result<ProjectSnapshot>) {
     return toolResult(
@@ -293,6 +296,7 @@ export function createToolServer(
   if (previews) registerPreviewTools(server, previews);
   if (transitions) registerTransitionTools(server, transitions);
   if (transcriptions) registerTranscriptionTools(server, owner, transcriptions);
-  if (jobs) registerSceneTools(server, jobs, previews, transitions, transcriptions);
+  if (cuts) registerCutSuggestionTools(server, cuts);
+  if (jobs) registerSceneTools(server, jobs, previews, transitions, transcriptions, cuts);
   return server;
 }
