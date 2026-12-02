@@ -5,7 +5,9 @@ import { expect, test } from 'vitest';
 import { voiceRecording } from '../../../tests/fixtures/voice-recording';
 import { MediaWork } from '../media/media-work';
 import { RenderWork } from '../source/render-work';
-import { joinVoice } from './join-voice';
+import { joinVoice, joinVoiceWithTool } from './join-voice';
+import type { MediaTool } from '../media/media-work';
+import { failure } from '../../shared/result';
 
 function samples(wav: Buffer): Buffer {
   let offset = 12;
@@ -78,7 +80,7 @@ test('rejects empty, out-of-range and missing cuts before creating output', asyn
     durationMs: 1000,
   };
   const input = { takes: [take], pathForTake: () => undefined };
-  const signal = new AbortController().signal;
+  const { signal } = new AbortController();
   expect(await joinVoice(work, { ...input, cuts: [] }, signal)).toMatchObject({
     ok: false,
     error: { code: 'INVALID_INPUT' },
@@ -97,4 +99,51 @@ test('rejects empty, out-of-range and missing cuts before creating output', asyn
       signal,
     ),
   ).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+});
+
+test('cleans unfinished files on cancellation and tool failure', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'prezi-join-failure-'));
+  const path = join(directory, 'take.wav');
+  await writeFile(path, voiceRecording());
+  const take = {
+    id: crypto.randomUUID(),
+    name: 'take.wav',
+    extension: 'wav' as const,
+    durationMs: 1000,
+  };
+  const input = {
+    takes: [take],
+    cuts: [
+      { takeId: take.id, startMs: 0, endMs: 200 },
+      { takeId: take.id, startMs: 300, endMs: 400 },
+    ],
+    pathForTake: () => path,
+  };
+  try {
+    const run = async (cancel: boolean) => {
+      const controller = new AbortController();
+      let partial: string | undefined;
+      const tool: MediaTool = async (request) => {
+        partial = request.args.at(-1);
+        if (!partial) throw new Error('Missing part path');
+        await writeFile(partial, 'unfinished');
+        if (cancel) {
+          controller.abort();
+          return { ok: true, value: { stdout: '', stderr: '', elapsedMs: 1, peakBytes: 1 } };
+        }
+        return failure('IO_ERROR', 'Fixture tool failure');
+      };
+      const result = await joinVoiceWithTool(tool, input, controller.signal);
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: cancel ? 'CANCELLED' : 'IO_ERROR' },
+      });
+      if (!partial) throw new Error('No partial file written');
+      await expect(access(partial)).rejects.toThrow();
+    };
+    await run(true);
+    await run(false);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });
