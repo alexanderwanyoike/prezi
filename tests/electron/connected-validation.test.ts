@@ -1,0 +1,81 @@
+import { expect, test } from '@playwright/test';
+import { z } from 'zod';
+import { openConnectedScene } from './connected-scene';
+
+const jobSchema = z.object({
+  result: z.object({
+    ok: z.literal(true),
+    value: z.object({
+      state: z.string(),
+      error: z.object({ message: z.string() }).optional(),
+    }),
+  }),
+});
+
+test('rejects a scene that fails in the middle of a connected step and keeps the working source', async () => {
+  test.setTimeout(45000);
+  const steps = [
+    { id: crypto.randomUUID(), name: 'Opening', camera: { x: 0, y: 0, zoom: 1 }, moveMs: 0 },
+    { id: crypto.randomUUID(), name: 'Filter', camera: { x: 700, y: 0, zoom: 1 }, moveMs: 4000 },
+  ];
+  const { page, client, slideId, candidate, revision, close } = await openConnectedScene(
+    test.info().outputPath('profile'),
+    'export default function Scene(){return <div>Working scene</div>;}',
+    steps,
+  );
+  try {
+    const before = await page.evaluate(() => window.prezi.snapshot());
+    const compile = async (source: string) => {
+      const jobId = crypto.randomUUID();
+      expect(
+        (
+          await client.callTool({
+            name: 'compile_scene',
+            arguments: {
+              requestId: jobId,
+              expectedRevision: revision,
+              slideId,
+              label: 'Validate connected scene',
+              candidate: {
+                ...candidate,
+                source: { entry: 'Scene.tsx', files: { 'Scene.tsx': source } },
+              },
+              properties: {},
+            },
+          })
+        ).structuredContent,
+      ).toMatchObject({ result: { ok: true } });
+      const read = async () =>
+        jobSchema.parse(
+          (
+            await client.callTool({
+              name: 'read_job',
+              arguments: { jobId },
+            })
+          ).structuredContent,
+        ).result.value;
+      await expect
+        .poll(async () => ['complete', 'failed'].includes((await read()).state), { timeout: 15000 })
+        .toBe(true);
+      return read();
+    };
+    const broken = `import {useStep} from 'prezi';
+export default function Scene(){
+  const frame=useStep(${JSON.stringify(steps[1]?.id)});
+  if(frame===60)throw new Error('Middle frame failed');
+  return <div>Scene</div>;
+}`;
+    const rejected = await compile(broken);
+    expect(rejected.state).toBe('failed');
+    expect(rejected.error?.message).toContain('Filter');
+    expect(rejected.error?.message).toContain('2000 ms');
+    const after = await page.evaluate(() => window.prezi.snapshot());
+    expect(after).toEqual(before);
+    const good = await compile(
+      broken.replace("if(frame===60)throw new Error('Middle frame failed');", ''),
+    );
+    expect(good.state).toBe('complete');
+  } finally {
+    await close();
+  }
+});
