@@ -41,7 +41,9 @@ test('transcription MCP jobs report missing local tools without changing the pro
     });
     const page = await desktop.firstWindow();
     await expect(page.getByRole('button', { name: 'Add take' })).toBeVisible();
-    expect((await client.listTools()).tools.map(({ name }) => name)).toContain('transcribe_take');
+    const tools = (await client.listTools()).tools.map(({ name }) => name);
+    expect(tools).toContain('transcribe_take');
+    expect(tools).toContain('suggest_cuts');
     const added = await client.callTool({
       name: 'import_take',
       arguments: { path, expectedRevision: 0, requestId: 'import' },
@@ -73,6 +75,20 @@ test('transcription MCP jobs report missing local tools without changing the pro
       (await client.callTool({ name: 'read_transcript', arguments: { takeId: take.id } }))
         .structuredContent,
     ).toMatchObject({ result: { ok: false } });
+    expect(
+      (
+        await client.callTool({
+          name: 'suggest_cuts',
+          arguments: {
+            requestId: 'cuts:missing',
+            takeId: take.id,
+            expectedRevision: revision,
+            firstWord: 0,
+            lastWord: 0,
+          },
+        })
+      ).structuredContent,
+    ).toMatchObject({ result: { ok: false, error: { code: 'NOT_FOUND' } } });
   } finally {
     await client.close();
     await desktop.close();
@@ -155,6 +171,40 @@ test('transcribes the public sample through real MCP and reads stable word pages
     expect(second.structuredContent).toMatchObject({
       result: { ok: true, value: { words: [{ position: 2, text: 'my' }] } },
     });
+    const cutId = 'cuts:public';
+    expect(
+      (
+        await client.callTool({
+          name: 'suggest_cuts',
+          arguments: {
+            requestId: cutId,
+            expectedRevision: revision + 1,
+            takeId: take.id,
+            firstWord: 0,
+            lastWord: 2,
+          },
+        })
+      ).structuredContent,
+    ).toMatchObject({ result: { ok: true } });
+    await expect
+      .poll(
+        async () =>
+          (await client.callTool({ name: 'read_job', arguments: { jobId: cutId } }))
+            .structuredContent,
+      )
+      .toMatchObject({
+        result: {
+          ok: true,
+          value: {
+            state: 'complete',
+            revision: revision + 1,
+            suggestion: { takeId: take.id, firstWord: 0, lastWord: 2 },
+          },
+        },
+      });
+    expect(
+      (await client.callTool({ name: 'read_project', arguments: {} })).structuredContent,
+    ).toMatchObject({ result: { ok: true, value: { revision: revision + 1 } } });
   } finally {
     await client.close();
     await desktop.close();
