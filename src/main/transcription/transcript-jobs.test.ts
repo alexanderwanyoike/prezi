@@ -105,3 +105,43 @@ test('keeps a valid transcription after an unrelated project edit, but not a can
     await rm(dir, { recursive: true, force: true });
   }
 }, 20000);
+
+test('refuses a finished transcription when the take import was undone during the job', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'prezi-removed-take-'));
+  const owner = new ProjectOwner();
+  let finish: (result: Result<TranscriptWord[]>) => void = () => undefined;
+  const jobs = new TranscriptionJobs(owner, (_path, _take, _signal, started) => {
+    started();
+    return new Promise((resolve) => {
+      finish = resolve;
+    });
+  });
+  try {
+    const path = join(dir, 'take.wav');
+    await writeFile(path, voiceRecording());
+    expect((await owner.importTake(path, 0)).ok).toBe(true);
+    const takeId = owner.snapshot().project.takes?.[0]?.id;
+    if (!takeId) throw new Error('Missing take');
+    const requestId = 'transcript:removed';
+    expect(jobs.submit({ requestId, expectedRevision: 1, takeId })).toMatchObject({
+      ok: true,
+      value: { state: 'running' },
+    });
+    expect(owner.undo(1).ok).toBe(true);
+    const undone = owner.snapshot();
+    finish({ ok: true, value: words });
+    await vi.waitFor(() => {
+      expect(jobs.read(requestId)).toMatchObject({
+        ok: true,
+        value: { state: 'failed', error: { code: 'CONFLICT' } },
+      });
+    });
+    expect(owner.snapshot()).toEqual(undone);
+    expect((await owner.readTranscript(takeId)).ok).toBe(false);
+  } finally {
+    finish({ ok: true, value: words });
+    await jobs.dispose();
+    await owner.dispose();
+    await rm(dir, { recursive: true, force: true });
+  }
+}, 20000);
