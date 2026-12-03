@@ -100,7 +100,7 @@ export async function runMediaTool(
       if (!memory) return;
       peakBytes = Math.max(peakBytes ?? 0, memory.peakBytes);
       if (memory.limitHit)
-        requestStop('IO_ERROR', 'The media tool reached its memory limit.');
+        requestStop('MEDIA_MEMORY_LIMIT', 'The media tool reached its memory limit.');
     };
     const tick = (): void => {
       if (monitoring) return;
@@ -115,12 +115,12 @@ export async function runMediaTool(
     };
     signal.addEventListener('abort', abort, { once: true });
     const timer = setTimeout(() => {
-      requestStop('IO_ERROR', 'The media tool exceeded its time limit.');
+      requestStop('MEDIA_TIMEOUT', 'The media tool exceeded its time limit.');
     }, request.timeoutMs);
     child.stdout.on('data', (chunk: Buffer) => {
       stdoutBytes += chunk.length;
       if (stdoutBytes > outputLimit)
-        requestStop('IO_ERROR', 'The media tool output exceeded its limit.');
+        requestStop('MEDIA_OUTPUT_LIMIT', 'The media tool output exceeded its limit.');
       else output.push(chunk);
     });
     child.stderr.on('data', (chunk: Buffer) => {
@@ -145,12 +145,12 @@ export async function runMediaTool(
         if (cancelled()) return failure('CANCELLED', 'Media work was cancelled.');
         if (stopped) return { ok: false, error: stopped };
         if (status === 'oom-kill')
-          return failure('IO_ERROR', 'The media tool reached its memory limit.');
+          return failure('MEDIA_MEMORY_LIMIT', 'The media tool reached its memory limit.');
         if (status === 'timeout')
-          return failure('IO_ERROR', 'The media tool exceeded its time limit.');
+          return failure('MEDIA_TIMEOUT', 'The media tool exceeded its time limit.');
         if (launchError || code !== 0)
           return failure(
-            'IO_ERROR',
+            'MEDIA_TOOL_FAILED',
             `The media tool failed. ${launchError?.message ?? stderr.trim()}`,
           );
         return {
