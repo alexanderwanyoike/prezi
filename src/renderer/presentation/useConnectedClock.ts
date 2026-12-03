@@ -60,7 +60,7 @@ export function useConnectedClock(slide: Slide | undefined) {
 
   const depart = useCallback(
     (nextSlideId: string, direction: 'advance' | 'back'): void => {
-      const current = latest.current;
+      const { current } = latest;
       const { value: departureFrame } = frame.current;
       setEntries((previous) => {
         const updated = new Map(previous);
