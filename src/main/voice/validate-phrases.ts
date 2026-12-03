@@ -4,7 +4,7 @@ import type { VoiceTake } from '../../shared/voice-take';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
 
-const adjustmentLimit = 500;
+export const phraseAdjustmentLimitMs = 500;
 
 export function checkPhraseRegistration(
   phrases: readonly VoicePhrase[],
@@ -32,8 +32,8 @@ export function validPhraseTimes(phrase: VoicePhrase, words: readonly Transcript
     !!last &&
     phrase.startMs < first.endMs &&
     phrase.endMs > last.startMs &&
-    Math.abs(phrase.startMs - first.startMs) <= adjustmentLimit &&
-    Math.abs(phrase.endMs - last.endMs) <= adjustmentLimit
+    Math.abs(phrase.startMs - first.startMs) <= phraseAdjustmentLimitMs &&
+    Math.abs(phrase.endMs - last.endMs) <= phraseAdjustmentLimitMs
   );
 }
 
