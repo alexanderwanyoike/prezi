@@ -117,6 +117,8 @@ export class ProjectOwner {
 
   private readonly assets = new AssetStore();
 
+  private readonly imageImportRequests = new Set<string>();
+
   mediaPath(id: string): string | undefined {
     return projectAssets(this.project).some(
       (asset) => asset.id === id && asset.extension !== 'json',
@@ -293,14 +295,20 @@ export class ProjectOwner {
       if (!imported.ok) return imported;
       const image = projectImageSchema.safeParse({ ...imported.value, ...metadata.data });
       if (!image.success) return failure('INVALID_INPUT', 'The project image is invalid.');
-      const result = this.edit({
-        requestId: crypto.randomUUID(),
-        expectedRevision,
-        label: 'Agent: Import image',
-        operations: [{ type: 'addImage', image: image.data }],
-      });
-      if (result.ok) this.remember(requestId, fingerprint, result.value);
-      return result;
+      const registrationId = crypto.randomUUID();
+      this.imageImportRequests.add(registrationId);
+      try {
+        const result = this.edit({
+          requestId: registrationId,
+          expectedRevision,
+          label: 'Agent: Import image',
+          operations: [{ type: 'addImage', image: image.data }],
+        });
+        if (result.ok) this.remember(requestId, fingerprint, result.value);
+        return result;
+      } finally {
+        this.imageImportRequests.delete(registrationId);
+      }
     };
     this.fileBusy = true;
     const result = run();
@@ -680,10 +688,11 @@ export class ProjectOwner {
       return failure('CONFLICT', 'The project changed. Read its latest revision and retry.');
     if (
       parsed.data.operations.some(
-        (operation) => operation.type === 'addImage' && !this.assets.path(operation.image.id),
+        (operation) =>
+          operation.type === 'addImage' && !this.imageImportRequests.has(parsed.data.requestId),
       )
     )
-      return failure('NOT_FOUND', 'Import the asset before editing its registration.');
+      return failure('INVALID_INPUT', 'Use image import to register a shared image.');
     if (
       parsed.data.operations.some(
         (operation) =>

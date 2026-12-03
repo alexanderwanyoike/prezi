@@ -1,3 +1,4 @@
+import { BlobWriter, TextReader, ZipWriter } from '@zip.js/zip.js';
 import { mkdtemp, readFile, rename, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -138,3 +139,27 @@ test('bounds recording count and length in the project schema', () => {
     }).success,
   ).toBe(false);
 });
+
+test('refuses to open an archive missing a registered recording', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'prezi-missing-take-'));
+  const owner = new ProjectOwner();
+  try {
+    const path = join(directory, 'take.wav');
+    await writeFile(path, recording());
+    expect((await owner.importTake(path, 0)).ok).toBe(true);
+    const before = owner.snapshot();
+    const writer = new ZipWriter(new BlobWriter());
+    await writer.add(
+      'manifest.json',
+      new TextReader(JSON.stringify({ format: 'prezi', version: 2, sceneVersion: 1 })),
+    );
+    await writer.add('project.json', new TextReader(JSON.stringify(before.project)));
+    const archive = join(directory, 'missing.prezi');
+    await writeFile(archive, Buffer.from(await (await writer.close()).arrayBuffer()));
+    expect(await owner.open(archive, before.revision)).toMatchObject({ ok: false });
+    expect(owner.snapshot()).toEqual(before);
+  } finally {
+    await owner.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 20000);
