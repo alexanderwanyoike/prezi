@@ -72,10 +72,10 @@ export function stagePreviewPlan(
     : timeline.value[0];
   if (!range) return failure('NOT_FOUND', 'The connected step does not exist.');
   const timeMs = target?.timeMs ?? 0;
-  if (!Number.isSafeInteger(timeMs) || timeMs < 0 || timeMs > range.step.moveMs)
-    return failure('INVALID_INPUT', 'The preview time must be within the step move.');
-  const frame =
-    timeMs === range.step.moveMs ? range.end : range.start + Math.floor((timeMs * stageFps) / 1000);
+  const endMs = stepEndMs(range.step);
+  if (!Number.isSafeInteger(timeMs) || timeMs < 0 || timeMs > endMs)
+    return failure('INVALID_INPUT', 'The preview time must be within the step length.');
+  const frame = timeMs === endMs ? range.end : range.start + Math.floor((timeMs * stageFps) / 1000);
   return {
     ok: true,
     value: {
