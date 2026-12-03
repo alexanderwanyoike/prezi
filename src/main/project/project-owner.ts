@@ -119,6 +119,8 @@ export class ProjectOwner {
 
   private readonly assets = new AssetStore();
 
+  private readonly imageImportRequests = new Set<string>();
+
   mediaPath(id: string): string | undefined {
     return projectAssets(this.project).some(
       (asset) => asset.id === id && asset.extension !== 'json',
@@ -183,17 +185,31 @@ export class ProjectOwner {
     const take = this.project.takes?.find(({ id }) => id === takeId);
     if (!take) return failure('NOT_FOUND', 'The take no longer exists.');
     if (take.transcriptId) return failure('CONFLICT', 'This take already has a transcript.');
+    const projectId = this.project.id;
+    const sourcePath = this.mediaPath(takeId);
+    if (!sourcePath) return failure('NOT_FOUND', 'The voice take is missing.');
+    const unchanged = () => {
+      const current = this.project.takes?.find(({ id }) => id === takeId);
+      return (
+        this.project.id === projectId &&
+        this.mediaPath(takeId) === sourcePath &&
+        current?.durationMs === take.durationMs &&
+        current.extension === take.extension &&
+        !current.transcriptId
+      );
+    };
     const id = crypto.randomUUID();
     const written = await this.assets.recordTranscript(id, take, words);
     if (!written.ok) return written;
     let result: Result<ProjectSnapshot>;
     if (cancelled()) result = failure('CANCELLED', 'Transcription cancelled.');
-    else if (busy()) result = failure('CONFLICT', 'Another file operation is running.');
+    else if (busy() || this.restarting || !unchanged())
+      result = failure('CONFLICT', 'The voice take changed during transcription.');
     else
       result = this.edit(
         {
           requestId: crypto.randomUUID(),
-          expectedRevision,
+          expectedRevision: this.revision,
           label: 'Transcribe voice take',
           operations: [
             { type: 'setTranscript', takeId, transcript: { id, wordCount: words.length } },
@@ -329,14 +345,20 @@ export class ProjectOwner {
       if (!imported.ok) return imported;
       const image = projectImageSchema.safeParse({ ...imported.value, ...metadata.data });
       if (!image.success) return failure('INVALID_INPUT', 'The project image is invalid.');
-      const result = this.edit({
-        requestId: crypto.randomUUID(),
-        expectedRevision,
-        label: 'Agent: Import image',
-        operations: [{ type: 'addImage', image: image.data }],
-      });
-      if (result.ok) this.remember(requestId, fingerprint, result.value);
-      return result;
+      const registrationId = crypto.randomUUID();
+      this.imageImportRequests.add(registrationId);
+      try {
+        const result = this.edit({
+          requestId: registrationId,
+          expectedRevision,
+          label: 'Agent: Import image',
+          operations: [{ type: 'addImage', image: image.data }],
+        });
+        if (result.ok) this.remember(requestId, fingerprint, result.value);
+        return result;
+      } finally {
+        this.imageImportRequests.delete(registrationId);
+      }
     };
     this.fileBusy = true;
     const result = run();
@@ -716,10 +738,11 @@ export class ProjectOwner {
       return failure('CONFLICT', 'The project changed. Read its latest revision and retry.');
     if (
       parsed.data.operations.some(
-        (operation) => operation.type === 'addImage' && !this.assets.path(operation.image.id),
+        (operation) =>
+          operation.type === 'addImage' && !this.imageImportRequests.has(parsed.data.requestId),
       )
     )
-      return failure('NOT_FOUND', 'Import the asset before editing its registration.');
+      return failure('INVALID_INPUT', 'Use image import to register a shared image.');
     if (
       parsed.data.operations.some(
         (operation) =>

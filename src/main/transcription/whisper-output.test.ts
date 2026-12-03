@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { expect, test } from 'vitest';
 import { parseWhisperOutput } from './whisper-output';
 
@@ -45,4 +47,15 @@ test('rejects truncated, untimed, overlapping, out of range and oversized output
   samples.forEach((sample) => {
     expect(parseWhisperOutput(sample, 1200)).toMatchObject({ ok: false });
   });
+});
+
+test('reads the saved full output from the public recording', async () => {
+  const result = parseWhisperOutput(
+    await readFile(resolve('tests/fixtures/whisper/jfk.json'), 'utf8'),
+    11000,
+  );
+  if (!result.ok) throw new Error(result.error.message);
+  expect(result.value[0]).toMatchObject({ position: 0, text: 'And', startMs: 320, endMs: 400 });
+  expect(result.value.at(-1)?.endMs).toBeLessThanOrEqual(11000);
+  expect(result.value.length).toBeGreaterThan(15);
 });
