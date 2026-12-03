@@ -80,7 +80,7 @@ export function ExportPanel({
   if (job?.state === 'complete') message = 'Video saved';
   if (job?.state === 'cancelled') message = 'Export cancelled';
   if (job?.state === 'failed') message = job.error?.message ?? 'Export failed';
-  const statusMessage = notice && notice.jobId === (job?.id ?? null) ? 'Export cancelled' : message;
+  const statusMessage = notice?.jobId === (job?.id ?? null) ? 'Export cancelled' : message;
   return (
     <section className="inspector-section" aria-label="Video export">
       <span className="eyebrow">VIDEO EXPORT</span>
