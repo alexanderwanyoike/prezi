@@ -12,9 +12,9 @@ test('sends numbered frames once in order and waits for a slow sink', async () =
   const controller = new AbortController();
   const result = streamFrames(
     4,
-    async (frame) => {
+    (frame) => {
       captured.push(frame);
-      return { ok: true, value: Buffer.from([frame]) };
+      return Promise.resolve({ ok: true, value: Buffer.from([frame]) });
     },
     async (frame, bytes) => {
       if (frame === 0) await gate;
@@ -39,7 +39,15 @@ test('stops on cancellation or capture failure without asking for another frame'
   const capture = vi.fn((frame: number) =>
     Promise.resolve({ ok: true as const, value: Buffer.from([frame]) }),
   );
-  const stalled = streamFrames(4, capture, () => new Promise(() => undefined), controller.signal);
+  const stalled = streamFrames(
+    4,
+    capture,
+    () =>
+      new Promise(() => {
+        /* Wait for cancellation. */
+      }),
+    controller.signal,
+  );
   await vi.waitFor(() => {
     expect(capture).toHaveBeenCalledTimes(1);
   });
