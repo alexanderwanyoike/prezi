@@ -106,6 +106,16 @@ export function VoiceReviewControls({
             : (proposal.error?.message ?? 'Preparing proposal')}
         </p>
       )}
+      {proposal.linkProblems && proposal.linkProblems.length > 0 && (
+        <div className="voice-link-problems" role="status">
+          <span>Links to check</span>
+          <ul>
+            {proposal.linkProblems.map((item) => (
+              <li key={`${item.stepId ?? 'track'}:${item.code}`}>{item.message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {problem && <p role="alert">{problem}</p>}
       <div className="voice-review-actions">
         <button
