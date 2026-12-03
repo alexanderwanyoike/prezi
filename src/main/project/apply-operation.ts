@@ -5,6 +5,7 @@ import { projectSchema, slideSchema } from '../../shared/project';
 import type { EditOperation, Project } from '../../shared/project';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
+import { stageTimeline } from '../../shared/presentation/stage-timeline';
 
 export function applyOperation(project: Project, operation: EditOperation): Result<Project> {
   let next = project;
@@ -96,8 +97,11 @@ export function applyOperation(project: Project, operation: EditOperation): Resu
         if (!slide.scene)
           return failure('INVALID_INPUT', 'A connected stage needs a custom scene.');
         const updated = { ...slide };
-        if (operation.steps) updated.stage = { ...slide.stage, steps: operation.steps };
-        else delete updated.stage;
+        if (operation.steps) {
+          const timeline = stageTimeline(operation.steps);
+          if (!timeline.ok) return timeline;
+          updated.stage = { ...slide.stage, steps: operation.steps };
+        } else delete updated.stage;
         slides[index] = updated;
         break;
       }

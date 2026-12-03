@@ -12,11 +12,23 @@ const jobSchema = z.object({
   }),
 });
 
-test('rejects a scene that fails in the middle of a connected step and keeps the working source', async () => {
+test('rejects scenes that fail during opening or later step holds and keeps the working source', async () => {
   test.setTimeout(45000);
   const steps = [
-    { id: crypto.randomUUID(), name: 'Opening', camera: { x: 0, y: 0, zoom: 1 }, moveMs: 0 },
-    { id: crypto.randomUUID(), name: 'Filter', camera: { x: 700, y: 0, zoom: 1 }, moveMs: 4000 },
+    {
+      id: crypto.randomUUID(),
+      name: 'Opening',
+      camera: { x: 0, y: 0, zoom: 1 },
+      moveMs: 0,
+      holdMs: 5000,
+    },
+    {
+      id: crypto.randomUUID(),
+      name: 'Filter',
+      camera: { x: 700, y: 0, zoom: 1 },
+      moveMs: 1000,
+      holdMs: 4000,
+    },
   ];
   const { page, client, slideId, candidate, revision, close } = await openConnectedScene(
     test.info().outputPath('profile'),
@@ -59,6 +71,18 @@ test('rejects a scene that fails in the middle of a connected step and keeps the
         .toBe(true);
       return read();
     };
+    const opening = `import {useStep} from 'prezi';
+export default function Scene(){
+  const frame=useStep(${JSON.stringify(steps[0]?.id)});
+  if(frame===150)throw new Error('Opening hold failed');
+  return <div>Scene</div>;
+}`;
+    const rejectedOpening = await compile(opening);
+    expect(rejectedOpening.state).toBe('failed');
+    expect(rejectedOpening.error?.message).toContain('Opening');
+    expect(rejectedOpening.error?.message).toContain('5000 ms');
+    expect(await page.evaluate(() => window.prezi.snapshot())).toEqual(before);
+
     const broken = `import {useStep} from 'prezi';
 export default function Scene(){
   const frame=useStep(${JSON.stringify(steps[1]?.id)});

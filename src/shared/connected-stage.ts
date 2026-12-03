@@ -16,6 +16,7 @@ export const connectedStepSchema = z.object({
     .refine((name) => name.trim().length > 0),
   camera: cameraPositionSchema,
   moveMs: z.number().int().min(0).max(3_600_000),
+  holdMs: z.number().int().min(0).max(3_600_000).optional(),
 });
 
 export const connectedStepsSchema = z
