@@ -63,3 +63,45 @@ test('starts export, shows a shared job progress and cancels it with the keyboar
     Reflect.deleteProperty(window, 'prezi');
   }
 });
+
+test('replaces a closed save dialog notice when a new agent export starts', async () => {
+  const slideId = crypto.randomUUID();
+  const running: ExportJob = {
+    id: 'export:agent',
+    slideId,
+    revision: 0,
+    path: '/tmp/agent.mp4',
+    state: 'running',
+    frames: 9,
+    totalFrames: 30,
+  };
+  let latest: ExportJob | null = null;
+  Object.defineProperty(window, 'prezi', {
+    configurable: true,
+    value: {
+      voiceTimeline: () =>
+        Promise.resolve({
+          ok: true,
+          value: { durationMs: 1000, frameCount: 30, starts: [], problems: [] },
+        }),
+      exportLatest: () => Promise.resolve({ ok: true, value: latest }),
+      startExport: () =>
+        Promise.resolve({ ok: false, error: { code: 'CANCELLED', message: 'Export cancelled.' } }),
+    },
+  });
+  const view = render(<ExportPanel slideId={slideId} revision={0} connected busy={false} />);
+  try {
+    const button = screen.getByRole('button', { name: 'Export MP4' });
+    await waitFor(() => {
+      expect(button).toBeEnabled();
+    });
+    await userEvent.click(button);
+    await screen.findByText('Export cancelled');
+    latest = running;
+    await screen.findByText('Exporting video');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '9');
+  } finally {
+    view.unmount();
+    Reflect.deleteProperty(window, 'prezi');
+  }
+});
