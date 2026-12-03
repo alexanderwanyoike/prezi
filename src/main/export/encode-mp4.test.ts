@@ -2,13 +2,15 @@ import { mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
-import * as fs from 'node:fs/promises';
+import { link } from 'node:fs/promises';
 import { MediaWork } from '../media/media-work';
 import { RenderWork } from '../source/render-work';
 import { voiceRecording } from '../../../tests/fixtures/voice-recording';
 import { encodeMp4 } from './encode-mp4';
 import { streamFrames } from './frame-sequence';
 import { failure } from '../../shared/result';
+
+vi.mock('node:fs/promises', { spy: true });
 
 test('encodes and validates every HD frame and the audio before publishing', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'prezi-export-test-'));
@@ -124,8 +126,8 @@ test('publishes a checked MP4 on a filesystem without hard links', async () => {
   const { signal } = new AbortController();
   const work = new MediaWork(new RenderWork());
   const hardLink = vi
-    .spyOn(fs, 'link')
-    .mockRejectedValue(Object.assign(new Error('Unsupported'), { code: 'EPERM' }));
+    .mocked(link)
+    .mockRejectedValueOnce(Object.assign(new Error('Unsupported'), { code: 'EPERM' }));
   try {
     await writeFile(audio, voiceRecording(100));
     const result = await work.run(
@@ -148,7 +150,7 @@ test('publishes a checked MP4 on a filesystem without hard links', async () => {
     expect((await readFile(output)).subarray(4, 8).toString()).toBe('ftyp');
     expect(await readdir(directory)).toEqual(['video.mp4', 'voice.wav']);
   } finally {
-    hardLink.mockRestore();
+    expect(hardLink).toHaveBeenCalled();
     await rm(directory, { recursive: true, force: true });
   }
 }, 30000);
