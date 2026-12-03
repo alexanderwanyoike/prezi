@@ -24,7 +24,9 @@ test('sends numbered frames once in order and waits for a slow sink', async () =
     },
     controller.signal,
   );
-  await vi.waitFor(() => expect(captured).toEqual([0]));
+  await vi.waitFor(() => {
+    expect(captured).toEqual([0]);
+  });
   expect(sent).toEqual([]);
   release();
   expect(await result).toEqual({ ok: true, value: 4 });
@@ -38,7 +40,9 @@ test('stops on cancellation or capture failure without asking for another frame'
     Promise.resolve({ ok: true as const, value: Buffer.from([frame]) }),
   );
   const stalled = streamFrames(4, capture, () => new Promise(() => undefined), controller.signal);
-  await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => {
+    expect(capture).toHaveBeenCalledTimes(1);
+  });
   controller.abort();
   expect(await stalled).toMatchObject({ ok: false, error: { code: 'CANCELLED' } });
   expect(capture).toHaveBeenCalledTimes(1);
