@@ -5,9 +5,13 @@ import type { MediaWork } from '../media/media-work';
 import type { JoinedVoice } from './join-voice';
 import { joinVoice } from './join-voice';
 import { voiceProposalRequestSchema } from '../../shared/voice-proposal';
-import type { VoiceProposalJob } from '../../shared/voice-proposal';
+import type { VoiceProposalJob, VoiceProposalRequest } from '../../shared/voice-proposal';
+import { retakeRequestSchema } from '../../shared/retake';
+import type { VoiceLink } from '../../shared/voice-link';
+import { buildRetake } from './build-retake';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
+import { voiceTimeline } from '../../shared/presentation/voice-timeline';
 import { linkedWords } from './linked-words';
 import { reconcileVoiceLinks } from './reconcile-links';
 import { checkPhraseRegistration, checkPhraseTimes } from './validate-phrases';
@@ -25,6 +29,13 @@ function active(entry: RecordEntry): boolean {
 
 export class VoiceProposalJobs {
   private readonly records = new Map<string, RecordEntry>();
+
+  private readonly pendingRetakes = new Map<
+    string,
+    { fingerprint: string; result: Promise<Result<VoiceProposalJob>> }
+  >();
+
+  private closed = false;
 
   private readonly running = new Set<Promise<void>>();
 
@@ -47,6 +58,63 @@ export class VoiceProposalJobs {
       return failure('INVALID_INPUT', 'Use valid phrases and a proposal: request ID.');
     const request = parsed.data;
     const fingerprint = createHash('sha256').update(JSON.stringify(request)).digest('hex');
+    return this.start(request, fingerprint);
+  }
+
+  async submitRetake(input: unknown): Promise<Result<VoiceProposalJob>> {
+    const parsed = retakeRequestSchema.safeParse(input);
+    if (!parsed.success || !parsed.data.requestId.startsWith('proposal:'))
+      return failure('INVALID_INPUT', 'Use a valid retake and proposal: request ID.');
+    const request = parsed.data;
+    const fingerprint = createHash('sha256')
+      .update(JSON.stringify({ kind: 'retake', request }))
+      .digest('hex');
+    const existing = this.records.get(request.requestId);
+    if (existing)
+      return existing.fingerprint === fingerprint
+        ? { ok: true, value: structuredClone(existing.job) }
+        : failure('REQUEST_REUSED', 'This request ID belongs to a different proposal.');
+    const pending = this.pendingRetakes.get(request.requestId);
+    if (pending)
+      return pending.fingerprint === fingerprint
+        ? pending.result
+        : failure('REQUEST_REUSED', 'This request ID belongs to a different proposal.');
+    if (
+      this.closed ||
+      [...this.records.values()].filter(active).length + this.pendingRetakes.size >= 4
+    )
+      return failure('CONFLICT', 'At most four active voice proposals are allowed.');
+    const result = buildRetake(this.owner, request)
+      .then((built) => {
+        if (!built.ok) return built;
+        return this.start(
+          {
+            requestId: request.requestId,
+            expectedRevision: request.expectedRevision,
+            slideId: request.slideId,
+            phrases: built.value.phrases,
+          },
+          fingerprint,
+          { links: built.value.links, replacementId: request.phraseId },
+        );
+      })
+      .catch(() => failure('IO_ERROR', 'Could not prepare the retake.'));
+    this.pendingRetakes.set(request.requestId, { fingerprint, result });
+    try {
+      return await result;
+    } finally {
+      this.pendingRetakes.delete(request.requestId);
+    }
+  }
+
+  private start(
+    request: VoiceProposalRequest,
+    fingerprint: string,
+    retake?: { links: VoiceLink[]; replacementId: string },
+  ): Result<VoiceProposalJob> {
+    if (this.closed) return failure('CANCELLED', 'The proposal service is closing.');
+    if (!retake && this.pendingRetakes.has(request.requestId))
+      return failure('REQUEST_REUSED', 'This request ID belongs to a pending retake.');
     const existing = this.records.get(request.requestId);
     if (existing)
       return existing.fingerprint === fingerprint
@@ -63,7 +131,12 @@ export class VoiceProposalJobs {
     const takes = snapshot.project.takes ?? [];
     const registered = checkPhraseRegistration(request.phrases, takes);
     if (!registered.ok) return registered;
-    if ([...this.records.values()].filter(active).length >= 4)
+    if (
+      [...this.records.values()].filter(active).length +
+        this.pendingRetakes.size -
+        (retake ? 1 : 0) >=
+      4
+    )
       return failure('CONFLICT', 'At most four active voice proposals are allowed.');
     const job: VoiceProposalJob = {
       id: request.requestId,
@@ -71,22 +144,32 @@ export class VoiceProposalJobs {
       slideId: request.slideId,
       phrases: request.phrases,
       state: 'queued',
+      ...(retake ? { links: retake.links } : {}),
     };
     const controller = new AbortController();
     const entry: RecordEntry = { job, fingerprint, controller };
     this.records.set(job.id, entry);
     const task = checkPhraseTimes(
-      request.phrases,
+      retake ? request.phrases.filter(({ id }) => id === retake.replacementId) : request.phrases,
       (id) => this.owner.readTranscript(id),
       controller.signal,
     )
       .then(async (checked) => {
         if (!checked.ok) return checked;
-        if (stage.links) {
+        if (!retake && stage.links) {
           const lookup = await linkedWords(request.phrases, stage.links, (id) =>
             this.owner.readTranscript(id),
           );
           job.links = reconcileVoiceLinks(stage, request.phrases, lookup);
+        }
+        if (job.links) {
+          const lookup = await linkedWords(request.phrases, job.links, (id) =>
+            this.owner.readTranscript(id),
+          );
+          job.linkProblems = voiceTimeline(
+            { ...stage, phrases: request.phrases, links: job.links },
+            lookup,
+          ).problems;
         }
         return joinVoice(
           this.work,
@@ -199,10 +282,12 @@ export class VoiceProposalJobs {
   }
 
   async dispose(): Promise<void> {
+    this.closed = true;
     this.unsubscribe();
     this.records.forEach((entry) => {
       if (active(entry)) this.stop(entry.job.id, 'cancelled');
     });
+    await Promise.allSettled([...this.pendingRetakes.values()].map(({ result }) => result));
     await Promise.allSettled(this.running);
     this.records.clear();
   }
