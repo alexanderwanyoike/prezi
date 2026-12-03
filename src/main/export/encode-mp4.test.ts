@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile, readdir, link } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile, readdir, link, copyFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
@@ -150,6 +150,44 @@ test('publishes a checked MP4 on a filesystem without hard links', async () => {
     expect(await readdir(directory)).toEqual(['video.mp4', 'voice.wav']);
   } finally {
     expect(hardLink).toHaveBeenCalled();
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 30000);
+
+test('cancels an export during the fallback copy and removes its output', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'prezi-export-copy-cancel-'));
+  const audio = join(directory, 'voice.wav');
+  const output = join(directory, 'video.mp4');
+  const controller = new AbortController();
+  const { signal } = controller;
+  const work = new MediaWork(new RenderWork());
+  const actual = await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises');
+  vi.mocked(link).mockRejectedValueOnce(Object.assign(new Error('Unsupported'), { code: 'EPERM' }));
+  vi.mocked(copyFile).mockImplementationOnce(async (source, destination, mode) => {
+    controller.abort();
+    await actual.copyFile(source, destination, mode);
+  });
+  try {
+    await writeFile(audio, voiceRecording(100));
+    const result = await work.run(
+      (tool) =>
+        encodeMp4(
+          tool,
+          { path: output, audio, frames: 3, durationMs: 100 },
+          (send, frameSignal) =>
+            streamFrames(
+              3,
+              () => Promise.resolve({ ok: true, value: Buffer.alloc(1920 * 1080 * 4) }),
+              send,
+              frameSignal,
+            ),
+          signal,
+        ),
+      signal,
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: 'CANCELLED' } });
+    expect(await readdir(directory)).toEqual(['voice.wav']);
+  } finally {
     await rm(directory, { recursive: true, force: true });
   }
 }, 30000);
