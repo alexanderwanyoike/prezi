@@ -39,7 +39,7 @@ Status: ready for review of the implementation and automated evidence. Waiting f
 | Live scene peak                 |            46.7 MiB |       49.6 MiB |
 | Voice scene peak                |           113.2 MiB |      105.9 MiB |
 
-Both runs exceed the 29 fps threshold and stay within the 100 ms audio offset threshold. The maximum frame interval can affect visible smoothness. Do not treat average fps as proof of uninterrupted motion. Separate [playback gap investigation](https://app.notion.com/p/42bb86307d1c810aaa53c0df54d96bce) records this observation; no feature code changed for this verification.
+Both original runs exceed the 29 fps threshold and show audio-to-frame offsets below 100 ms. These measurements did not include step-frame rounding, so they do not prove the full spoken-word timing limit. The maximum frame interval can affect visible smoothness. Do not treat average fps as proof of uninterrupted motion. Separate [playback gap investigation](https://app.notion.com/p/42bb86307d1c810aaa53c0df54d96bce) records this observation; no feature code changed for this verification.
 
 ## Export and ForgeCut
 
@@ -57,7 +57,13 @@ The last MP4 passed FFprobe validation and an independent FFmpeg decode of all 1
 
 The file imported into a new temporary ForgeCut 1.0.4 project. It played and saved without page errors. The asset and video preview measured 1920 x 1080. In 30 consecutive video frame callbacks at around six seconds, the maximum difference between the media timestamp and the video clock was 32.0 ms. The ForgeCut test scope peak was 858.2 MiB. The visual playhead delay observed in the earlier card 22 screenshot was not reproduced in this sample. The owner must still check voice and visual matches by watching and listening to the complete video.
 
-No recording, transcript, archive or video file was added to Git. The PR contains screenshots only.
+No owner recording, transcript, archive or video file was added to Git. The original final-check PR contains screenshots only.
+
+## CI after review round 1
+
+- The normal transcription, voice proposal, MCP export and owner export Electron tests use a committed public sample and saved Whisper output. They run without a local model installation.
+- Real Whisper execution remains optional with `PREZI_TEST_WHISPER=1`. Long playback and export stress checks are opt-in. CI does not establish the quality of speech recognition or owner listening.
+- The playback timing test now includes frame rounding in its measurements and uses unmuted audio. The 100 ms rule on the owner's computer and visible smoothness remain open.
 
 ## Waiting for the owner
 
