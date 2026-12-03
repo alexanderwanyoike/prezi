@@ -99,7 +99,7 @@ export async function runMediaTool(
       const memory = await mediaMemory(group);
       if (!memory) return;
       peakBytes = Math.max(peakBytes ?? 0, memory.peakBytes);
-      if (memory.limitHit || memory.peakBytes >= memoryMb * 1024 * 1024)
+      if (memory.limitHit)
         requestStop('IO_ERROR', 'The media tool reached its memory limit.');
     };
     const tick = (): void => {
