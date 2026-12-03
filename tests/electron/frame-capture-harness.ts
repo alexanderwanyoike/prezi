@@ -8,10 +8,12 @@ import { registerMedia } from '../../src/main/media/register-media';
 import { SnapshotAssets } from '../../src/main/export/snapshot-assets';
 import { captureVoiceScene } from '../../src/main/export/capture-voice-scene';
 import { RenderWork } from '../../src/main/source/render-work';
+import { failure } from '../../src/shared/result';
 import type { Result } from '../../src/shared/result';
 import { voiceRecording } from '../fixtures/voice-recording';
 
 app.commandLine.appendSwitch('site-per-process');
+app.on('window-all-closed', () => undefined);
 protocol.registerSchemesAsPrivileged([
   {
     scheme: 'prezi-scene',
@@ -150,13 +152,17 @@ React.createElement('div',{style:{position:'absolute',left:40,top:240,width:40,h
             return (bytes[offset] ?? 0) > 127 ? 2 ** bit : 0;
           }).reduce((sum, bit) => sum + bit, 0);
           if (bytes.length !== 1920 * 1080 * 4 || marker !== frame)
-            throw new Error(
+            return failure(
+              'IO_ERROR',
               `Frame ${String(frame)} has marker ${String(marker)} and ${String(bytes.length)} bytes`,
             );
           const stepMarker = bytes[(260 * 1920 + 60) * 4];
           const expectedStep = [0, 119, 255][Math.floor((frame * 3) / count)];
           if (stepMarker !== expectedStep)
-            throw new Error(`Incorrect voice step at frame ${String(frame)}`);
+            return failure(
+              'IO_ERROR',
+              `Incorrect voice step at frame ${String(frame)}: expected ${String(expectedStep)}, got ${String(stepMarker)}`,
+            );
           if (frame === 0) {
             await pause(100);
             unwrap(
