@@ -2,6 +2,7 @@ import { _electron as electron, expect, test } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { z } from 'zod';
+import { whisperTestEnvironment } from '../fixtures/whisper-env';
 import { voiceRecording } from '../fixtures/voice-recording';
 import { connectDesktopMcp } from './mcp-client';
 
@@ -28,6 +29,7 @@ test('transcription MCP jobs report missing local tools without changing the pro
             typeof entry[1] === 'string' && entry[0] !== 'ELECTRON_RUN_AS_NODE',
         ),
       ),
+      ...whisperTestEnvironment(),
       PREZI_MCP_PORT: '0',
       PREZI_WHISPER_CLI: test.info().outputPath('missing-whisper'),
     },
@@ -80,12 +82,8 @@ test('transcription MCP jobs report missing local tools without changing the pro
 });
 
 test('transcribes the public sample through real MCP and reads stable word pages', async () => {
-  test.skip(
-    process.env.PREZI_TEST_WHISPER !== '1',
-    'Requires the local verified Whisper installation',
-  );
   const profile = test.info().outputPath('public-profile');
-  const path = resolve('.scratch/stack-1/transcription/source/samples/jfk.wav');
+  const path = resolve('tests/fixtures/whisper/jfk.wav');
   const desktop = await electron.launch({
     args: [resolve('.'), `--user-data-dir=${profile}`],
     env: {
@@ -95,6 +93,7 @@ test('transcribes the public sample through real MCP and reads stable word pages
             typeof entry[1] === 'string' && entry[0] !== 'ELECTRON_RUN_AS_NODE',
         ),
       ),
+      ...whisperTestEnvironment(),
       PREZI_MCP_PORT: '0',
     },
   });

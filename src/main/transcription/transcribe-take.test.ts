@@ -29,7 +29,7 @@ test.skipIf(process.env.PREZI_TEST_WHISPER !== '1')(
   async () => {
     const runner = new TranscribeTake(new MediaWork(new RenderWork()));
     const result = await runner.run(
-      resolve('.scratch/stack-1/transcription/source/samples/jfk.wav'),
+      resolve('tests/fixtures/whisper/jfk.wav'),
       take,
       new AbortController().signal,
     );

@@ -57,9 +57,20 @@ export class TranscriptionJobs {
       .then(async (result) => {
         if (controller.signal.aborted) return failure('CANCELLED', 'Transcription cancelled.');
         if (!result.ok) return result;
+        const current = this.owner.snapshot();
+        const currentTake = current.project.takes?.find(({ id }) => id === take.id);
+        if (
+          current.project.id !== snapshot.project.id ||
+          this.owner.mediaPath(take.id) !== path ||
+          !currentTake ||
+          currentTake.durationMs !== take.durationMs ||
+          currentTake.extension !== take.extension ||
+          currentTake.transcriptId
+        )
+          return failure('CONFLICT', 'The voice take changed during transcription.');
         return this.owner.installTranscript(
           take.id,
-          request.expectedRevision,
+          current.revision,
           result.value,
           controller.signal,
         );

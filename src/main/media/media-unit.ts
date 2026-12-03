@@ -56,7 +56,7 @@ export async function mediaMemory(group: string) {
       readFile(join(directory, 'memory.peak'), 'utf8'),
       readFile(join(directory, 'memory.events'), 'utf8'),
     ]);
-    return { peakBytes: Number(peak), limitHit: /^(?:max|oom|oom_kill) [1-9]\d*$/m.test(events) };
+    return { peakBytes: Number(peak), limitHit: /^(?:oom|oom_kill) [1-9]\d*$/m.test(events) };
   } catch {
     return null;
   }

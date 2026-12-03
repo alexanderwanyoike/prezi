@@ -9,6 +9,7 @@ export const stageClockSchema = z.object({
   starts: z.array(z.object({ stepId: z.uuid(), frame: frameSchema })).max(100),
   seekFrame: frameSchema,
   seekVersion: z.number().int().nonnegative(),
+  held: z.boolean().optional(),
 });
 export type StageClock = z.infer<typeof stageClockSchema>;
 
@@ -31,21 +32,15 @@ export function moveStageClock(
   const next = steps[clock.starts.length];
   if (direction === 'advance' && current && next) {
     const start = Math.min(stageFrameLimit, Math.max(current.frame, Math.round(frame)));
-    return { ...clock, starts: [...clock.starts, { stepId: next.id, frame: start }] };
+    return { ...clock, held: false, starts: [...clock.starts, { stepId: next.id, frame: start }] };
   }
-  if (direction === 'back' && clock.starts.length > 1) {
-    const starts = clock.starts.slice(0, -1);
-    const previous = starts.at(-1);
-    const step = previous && steps.find(({ id }) => id === previous.stepId);
-    if (previous && step)
-      return {
-        starts,
-        seekFrame: Math.min(
-          stageFrameLimit,
-          previous.frame + Math.ceil((step.moveMs * stageFps) / 1000),
-        ),
-        seekVersion: clock.seekVersion + 1,
-      };
+  if (direction === 'back' && current && clock.starts.length > 1) {
+    return {
+      starts: clock.starts.slice(0, -1),
+      seekFrame: current.frame,
+      seekVersion: clock.seekVersion + 1,
+      held: true,
+    };
   }
   return clock;
 }
