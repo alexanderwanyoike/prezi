@@ -102,6 +102,9 @@ test('only approved proposal phrases enter shared history and archive', async ()
     const audition = await review.listen({ proposalId: 'proposal:first', version: 'proposed' });
     if (!audition.ok) throw new Error(audition.error.message);
     expect(review.path(audition.value.id)).toBeDefined();
+    const audioReference = vi.spyOn(jobs, 'audioPath').mockReturnValueOnce(path);
+    expect(review.path(audition.value.id)).toBeUndefined();
+    audioReference.mockRestore();
     expect(
       review.approve({
         proposalId: 'proposal:first',
@@ -218,6 +221,24 @@ test('only approved proposal phrases enter shared history and archive', async ()
     expect(reopened.snapshot().project.slides[0]?.stage?.links).toEqual([
       { ...link, needsCheck: true },
     ]);
+    const newId = crypto.randomUUID();
+    expect(
+      reopened.editFromDesktop({
+        requestId: 'owner-copy',
+        expectedRevision: reopened.snapshot().revision,
+        label: 'Duplicate slide',
+        operations: [{ type: 'duplicateSlide', slideId: slide.id, newId }],
+      }),
+    ).toMatchObject({ ok: true });
+    expect(
+      reopened.editFromDesktop({
+        requestId: 'owner-delete',
+        expectedRevision: reopened.snapshot().revision,
+        label: 'Delete slide',
+        operations: [{ type: 'deleteSlide', slideId: slide.id }],
+      }),
+    ).toMatchObject({ ok: true });
+    expect(reopened.snapshot().project.slides.map(({ id }) => id)).toEqual([newId]);
   } finally {
     await review.dispose();
     await jobs.dispose();

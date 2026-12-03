@@ -30,7 +30,7 @@ export function registerProjectIpc(window: BrowserWindow, owner: ProjectOwner): 
       .object({ request: z.unknown(), historyGroup: z.uuid().optional() })
       .safeParse(input);
     return parsed.success
-      ? owner.edit(parsed.data.request, parsed.data.historyGroup)
+      ? owner.editFromDesktop(parsed.data.request, parsed.data.historyGroup)
       : failure('INVALID_INPUT', 'The editor edit request is invalid.');
   });
   (['undo', 'redo'] as const).forEach((action) => {
