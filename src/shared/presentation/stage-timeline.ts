@@ -22,7 +22,10 @@ export function stageTimeline(steps: readonly ConnectedStep[]): Result<StepRange
       const start = previous ? previous.end + 1 : 0;
       const end = start + Math.ceil((stepEndMs(step) * stageFps) / 1000);
       if (end > stageFrameLimit)
-        return failure('INVALID_INPUT', 'The connected steps exceed a one-hour timeline.');
+        return failure(
+          'INVALID_INPUT',
+          `${step.name}: the connected steps exceed a one-hour timeline.`,
+        );
       return { ok: true, value: [...result.value, { step, start, end }] };
     },
     { ok: true, value: [] },
