@@ -105,6 +105,15 @@ export default function Scene(){const next=useStep(${JSON.stringify(next)});retu
     await expect(page.getByText('Exporting video', { exact: true })).toBeVisible({
       timeout: 30000,
     });
+    await expect
+      .poll(async () =>
+        Number(
+          await page
+            .getByRole('progressbar', { name: 'Video export progress' })
+            .getAttribute('value'),
+        ),
+      )
+      .toBeGreaterThan(0);
     await page.screenshot({ path: test.info().outputPath('export-progress.png') });
     await cancel.focus();
     await page.keyboard.press('Enter');
