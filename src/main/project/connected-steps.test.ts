@@ -147,3 +147,54 @@ test('rejects invalid steps and stale edits, retries safely and records one Undo
     await owner.dispose();
   }
 });
+
+test('stores optional hold times in version 2 archives and rejects invalid hold times', async () => {
+  const { owner, slide } = projectWithScene();
+  const reopened = new ProjectOwner();
+  const directory = await mkdtemp(join(tmpdir(), 'prezi-step-hold-'));
+  try {
+    const steps = connectedSteps().map((step, index) =>
+      index === 0 ? { ...step, holdMs: 5000 } : step,
+    );
+    const before = owner.snapshot();
+    [-1, 3600001, 1.5].forEach((holdMs) => {
+      expect(
+        owner.edit({
+          requestId: crypto.randomUUID(),
+          expectedRevision: 1,
+          label: 'Set hold time',
+          operations: [
+            {
+              type: 'setStageSteps',
+              slideId: slide.id,
+              steps: steps.map((step) => ({ ...step, holdMs })),
+            },
+          ],
+        }),
+      ).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+    });
+    expect(owner.snapshot()).toEqual(before);
+    expect(
+      owner.edit({
+        requestId: 'hold',
+        expectedRevision: 1,
+        label: 'Set hold time',
+        operations: [{ type: 'setStageSteps', slideId: slide.id, steps }],
+      }),
+    ).toMatchObject({ ok: true, value: { project: { slides: [{ stage: { steps } }] } } });
+    const archive = join(directory, 'hold.prezi');
+    expect(await owner.save(archive)).toMatchObject({ ok: true });
+    expect(await manifest(archive)).toMatchObject({ version: 2 });
+    const opened = await reopened.open(archive, 0);
+    expect(opened).toMatchObject({
+      ok: true,
+      value: { project: { slides: [{ stage: { steps } }] } },
+    });
+    if (!opened.ok) throw new Error(opened.error.message);
+    expect(opened.value.project.slides[0]?.stage?.steps).toEqual(steps);
+  } finally {
+    await owner.dispose();
+    await reopened.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
