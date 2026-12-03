@@ -16,6 +16,7 @@ export const runtimeDefinitionSchema = sceneCandidateSchema.pick({
   layers: true,
 });
 export const runtimeStateSchema = z.object({
+  assetSnapshotId: z.uuid().optional(),
   fonts: z
     .array(fontSchema.pick({ id: true, name: true, extension: true }))
     .max(16)

@@ -6,11 +6,18 @@ import { playVideo } from './play-video';
 
 interface Props {
   media: MediaAsset;
+  snapshotId?: string | undefined;
   active: boolean;
   autoplay: boolean;
   failed: () => void;
 }
-export function SceneVideo({ media, active, autoplay, failed }: Props): React.JSX.Element {
+export function SceneVideo({
+  media,
+  snapshotId,
+  active,
+  autoplay,
+  failed,
+}: Props): React.JSX.Element {
   const element = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +58,7 @@ export function SceneVideo({ media, active, autoplay, failed }: Props): React.JS
     <div className="scene-video" data-blocked={error !== null}>
       <video
         ref={element}
-        src={mediaUrl(media.id)}
+        src={mediaUrl(media.id, snapshotId)}
         aria-label={media.name}
         muted
         loop={media.loop ?? false}

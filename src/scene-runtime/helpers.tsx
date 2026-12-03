@@ -123,6 +123,7 @@ export function Media(): React.JSX.Element | null {
           : undefined
       }
       media={state.media}
+      snapshotId={state.assetSnapshotId}
       active={state.active}
       autoplay={state.autoplay}
     />

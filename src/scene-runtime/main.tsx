@@ -115,7 +115,7 @@ function Runtime(): React.JSX.Element | null {
     };
   }, [loaded]);
   const [state, setState] = useState<RuntimeState | null>(null);
-  const fonts = useProjectFonts(state?.fonts, state?.theme);
+  const fonts = useProjectFonts(state?.fonts, state?.theme, state?.assetSnapshotId);
   useEffect(() => {
     if (fonts.error) failed(fonts.error);
   }, [fonts.error]);
