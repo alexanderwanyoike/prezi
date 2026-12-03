@@ -7,6 +7,7 @@ import type { TranscriptWord } from '../../shared/transcript';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
 import { retakeWordLink } from './retake-link';
+import { validPhraseTimes } from './validate-phrases';
 
 export interface RetakePlan {
   phrases: VoicePhrase[];
@@ -44,6 +45,14 @@ export function retakePlan(
     request.lastWord < original.lastWord
       ? { ...original, id: splitIds.suffix, firstWord: request.lastWord + 1, startMs: end }
       : undefined;
+  if (
+    (prefix && !validPhraseTimes(prefix, oldWords)) ||
+    (suffix && !validPhraseTimes(suffix, oldWords))
+  )
+    return failure(
+      'INVALID_INPUT',
+      'The retake splits a pause longer than the 500 ms cut limit. Choose a line that includes the pause.',
+    );
   const replacement = { ...request.replacement, id: original.id };
   const phrases = stage.phrases.flatMap((phrase) =>
     phrase.id !== original.id

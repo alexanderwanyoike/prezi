@@ -7,6 +7,10 @@ export const errorCodes = [
   'NOT_FOUND',
   'IO_ERROR',
   'CANCELLED',
+  'MEDIA_MEMORY_LIMIT',
+  'MEDIA_TIMEOUT',
+  'MEDIA_OUTPUT_LIMIT',
+  'MEDIA_TOOL_FAILED',
 ] as const;
 export const appErrorSchema = z.object({ code: z.enum(errorCodes), message: z.string() });
 export type AppError = z.infer<typeof appErrorSchema>;

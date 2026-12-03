@@ -92,3 +92,17 @@ test('shorter retakes keep outside word identities and flag missing or ambiguous
     retakePlan(stage, { ...request, firstWord: 5 }, words, replacementWords, splitIds),
   ).toMatchObject({ ok: false });
 });
+
+test('rejects a retake split that leaves more than 500 ms of silence at a cut', () => {
+  const paused = words.map((word) =>
+    word.position === 0 ? word : { ...word, startMs: word.startMs + 600, endMs: word.endMs + 600 },
+  );
+  const pausedStage = {
+    ...stage,
+    phrases: phrases.map((phrase) => ({ ...phrase, endMs: phrase.endMs + 600 })),
+  };
+  expect(retakePlan(pausedStage, request, paused, replacementWords, splitIds)).toMatchObject({
+    ok: false,
+    error: { code: 'INVALID_INPUT' },
+  });
+});

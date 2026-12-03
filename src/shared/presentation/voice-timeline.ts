@@ -7,6 +7,8 @@ import { failure } from '../result';
 import type { Result } from '../result';
 import type { StagePreviewPlan } from './stage-timeline';
 
+export const voiceSyncToleranceSeconds = 0.06;
+
 export type WordLookup = (takeId: string, position: number) => TranscriptWord | undefined;
 const problemCodeSchema = z.enum([
   'NO_TRACK',

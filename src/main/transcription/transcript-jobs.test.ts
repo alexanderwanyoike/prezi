@@ -52,7 +52,7 @@ test('installs one immutable transcript after a job and restores it from an arch
   }
 }, 20000);
 
-test('does not commit a cancelled or stale transcription', async () => {
+test('keeps a valid transcription after an unrelated project edit, but not a cancelled result', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'prezi-stale-transcript-'));
   const owner = new ProjectOwner();
   let finish: (result: Result<TranscriptWord[]>) => void = () => undefined;
@@ -93,11 +93,12 @@ test('does not commit a cancelled or stale transcription', async () => {
     await vi.waitFor(() => {
       expect(jobs.read(next.requestId)).toMatchObject({
         ok: true,
-        value: { state: 'failed', error: { code: 'CONFLICT' } },
+        value: { state: 'complete' },
       });
     });
-    expect((await owner.readTranscript(takeId)).ok).toBe(false);
-    expect(owner.snapshot().revision).toBe(2);
+    expect(await owner.readTranscript(takeId)).toEqual({ ok: true, value: words });
+    expect(owner.snapshot().revision).toBe(3);
+    expect(owner.snapshot().project.name).toBe('Changed');
   } finally {
     await jobs.dispose();
     await owner.dispose();
