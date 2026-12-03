@@ -31,3 +31,14 @@ test('starts steps on the ongoing clock and returns to the finished previous ste
   });
   expect(moveStageClock(steps, opening, 'advance', 108001).starts[1]?.frame).toBe(stageFrameLimit);
 });
+
+test('live navigation uses the actual departure frame instead of the authored hold length', () => {
+  const heldSteps = steps.map((step) => ({ ...step, holdMs: 10000 }));
+  const opening = initialStageClock(heldSteps);
+  const second = moveStageClock(heldSteps, opening, 'advance', 30);
+  const third = moveStageClock(heldSteps, second, 'advance', 190);
+  const previous = moveStageClock(heldSteps, third, 'back', 220);
+  expect(previous.seekFrame).toBe(190);
+  expect(previous.held).toBe(true);
+  expect(moveStageClock(heldSteps, previous, 'back', 190).seekFrame).toBe(30);
+});
