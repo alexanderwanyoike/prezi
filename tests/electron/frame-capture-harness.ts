@@ -124,14 +124,12 @@ React.createElement('div',{style:{position:'absolute',left:40,top:240,width:40,h
             endMs: duration,
           },
         ],
-        steps
-          .slice(1)
-          .map(({ id }, index) => ({
-            stepId: id,
-            phraseId,
-            wordPosition: index + 1,
-            needsCheck: false,
-          })),
+        steps.slice(1).map(({ id }, index) => ({
+          stepId: id,
+          phraseId,
+          wordPosition: index + 1,
+          needsCheck: false,
+        })),
       ),
     );
     const count = (duration * 30) / 1000;
