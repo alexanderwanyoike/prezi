@@ -7,7 +7,7 @@ import type { TranscriptWord } from '../../shared/transcript';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
 import { retakeWordLink } from './retake-link';
-import { validPhraseTimes } from './validate-phrases';
+import { phraseAdjustmentLimitMs, validPhraseTimes } from './validate-phrases';
 
 export interface RetakePlan {
   phrases: VoicePhrase[];
@@ -37,22 +37,35 @@ export function retakePlan(
   const end = request.lastWord === original.lastWord ? original.endMs : last.endMs;
   if (start < original.startMs || end > original.endMs || start >= end)
     return failure('INVALID_INPUT', 'The line lies outside the original cut.');
+  const previousWord = oldWords[request.firstWord - 1];
+  const nextWord = oldWords[request.lastWord + 1];
+  const keepPrefix = request.firstWord > original.firstWord;
+  const keepSuffix = request.lastWord < original.lastWord;
+  if ((keepPrefix && !previousWord) || (keepSuffix && !nextWord))
+    return failure('INVALID_INPUT', 'The words next to the retake are missing.');
   const prefix =
-    request.firstWord > original.firstWord
-      ? { ...original, id: splitIds.prefix, lastWord: request.firstWord - 1, endMs: start }
+    keepPrefix && previousWord
+      ? {
+          ...original,
+          id: splitIds.prefix,
+          lastWord: request.firstWord - 1,
+          endMs: Math.min(start, previousWord.endMs + phraseAdjustmentLimitMs),
+        }
       : undefined;
   const suffix =
-    request.lastWord < original.lastWord
-      ? { ...original, id: splitIds.suffix, firstWord: request.lastWord + 1, startMs: end }
+    keepSuffix && nextWord
+      ? {
+          ...original,
+          id: splitIds.suffix,
+          firstWord: request.lastWord + 1,
+          startMs: Math.max(end, nextWord.startMs - phraseAdjustmentLimitMs),
+        }
       : undefined;
   if (
     (prefix && !validPhraseTimes(prefix, oldWords)) ||
     (suffix && !validPhraseTimes(suffix, oldWords))
   )
-    return failure(
-      'INVALID_INPUT',
-      'The retake splits a pause longer than the 500 ms cut limit. Choose a line that includes the pause.',
-    );
+    return failure('INVALID_INPUT', 'The retake cuts do not match the adjacent words.');
   const replacement = { ...request.replacement, id: original.id };
   const phrases = stage.phrases.flatMap((phrase) =>
     phrase.id !== original.id
