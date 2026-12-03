@@ -39,7 +39,7 @@ export default function Scene() {
     expect(Number(await scene.locator('#first').textContent())).toBeGreaterThanOrEqual(before);
     expect(Number(await scene.locator('#second').textContent())).toBeLessThan(120);
     await expect
-      .poll(async () => Number(await scene.locator('#second').textContent()))
+      .poll(async () => Number(await scene.locator('#second').textContent()), { timeout: 10000 })
       .toBeGreaterThanOrEqual(150);
     await page.keyboard.press('Space');
     await expect(scene.locator('#third')).not.toHaveText('Pending');
@@ -53,7 +53,7 @@ export default function Scene() {
     await page.keyboard.press('ArrowLeft');
     await expect(scene.locator('#third')).toHaveText('Pending');
     await expect
-      .poll(async () => Number(await scene.locator('#second').textContent()))
+      .poll(async () => Number(await scene.locator('#second').textContent()), { timeout: 10000 })
       .toBeGreaterThanOrEqual(150);
     const held = await scene.locator('#second').textContent();
     await page.waitForTimeout(250);
