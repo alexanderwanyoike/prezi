@@ -22,13 +22,15 @@ export function streamFrames(
   return new Promise((resolve) => {
     let frame = 0;
     let finished = false;
+    let abort: () => void = () => undefined;
+    const isFinished = () => finished;
     const finish = (result: Result<number>) => {
-      if (finished) return;
+      if (isFinished()) return;
       finished = true;
       signal.removeEventListener('abort', abort);
       resolve(result);
     };
-    const abort = () => {
+    abort = () => {
       finish(failure('CANCELLED', 'Frame capture was cancelled.'));
     };
     signal.addEventListener('abort', abort, { once: true });
@@ -36,13 +38,13 @@ export function streamFrames(
       if (finished || signal.aborted) return;
       void capture(frame, signal)
         .then(async (image) => {
-          if (finished) return;
+          if (isFinished()) return;
           if (!image.ok) {
             finish(image);
             return;
           }
           const sent = await send(frame, image.value, signal);
-          if (finished) return;
+          if (isFinished()) return;
           if (!sent.ok) {
             finish(sent);
             return;

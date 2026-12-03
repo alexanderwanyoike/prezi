@@ -48,7 +48,9 @@ export async function freezeVoiceScene(
     snapshot.revision !== expectedRevision
   ) {
     await frozen.value.dispose().catch(() => undefined);
-    return failure('CONFLICT', 'The project changed while freezing the export snapshot.');
+    return signal.aborted
+      ? failure('CANCELLED', 'Frame capture was cancelled.')
+      : failure('CONFLICT', 'The project changed while freezing the export snapshot.');
   }
   return {
     ok: true,
