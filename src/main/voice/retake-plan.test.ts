@@ -96,7 +96,8 @@ test('shorter retakes keep outside word identities and flag missing or ambiguous
 
 test('retakes a line between long pauses and keeps every resulting phrase valid', async () => {
   const paused = words.map((word) => {
-    const offset = word.position === 0 ? 0 : word.position === 4 ? 1200 : 600;
+    if (word.position === 0) return word;
+    const offset = word.position === 4 ? 1200 : 600;
     return { ...word, startMs: word.startMs + offset, endMs: word.endMs + offset };
   });
   const pausedStage = {
