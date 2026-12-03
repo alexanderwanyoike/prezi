@@ -125,13 +125,15 @@ test.skipIf(!linux)(
     });
     expect(await execute('process.exit(2)')).toMatchObject({
       ok: false,
-      error: { code: 'IO_ERROR' },
+      error: { code: 'MEDIA_TOOL_FAILED' },
     });
     const timed = await execute('setInterval(()=>{},1000)', 250);
     if (timed.ok) throw new Error('The time limit did not stop the tool');
+    expect(timed.error.code).toBe('MEDIA_TIMEOUT');
     expect(timed.error.message).toContain('time limit');
     const excessive = await execute('process.stdout.write(Buffer.alloc(1100000))');
     if (excessive.ok) throw new Error('The output limit did not stop the tool');
+    expect(excessive.error.code).toBe('MEDIA_OUTPUT_LIMIT');
     expect(excessive.error.message).toContain('output exceeded');
   },
 );
@@ -150,7 +152,7 @@ test.skipIf(!linux)('stops memory pressure inside a deliberately small media sco
     new AbortController().signal,
   );
   if (result.ok) throw new Error('The memory limit did not stop the tool');
-  expect(result.error.code).toBe('IO_ERROR');
+  expect(result.error.code).toBe('MEDIA_MEMORY_LIMIT');
   expect(result.error.message).toContain('memory limit');
 });
 
