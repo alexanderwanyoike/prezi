@@ -5,21 +5,35 @@ import { openConnectedScene } from './connected-scene';
 
 const imageSchema = z.object({ type: z.literal('image'), data: z.string() });
 
-test('captures deterministic start, middle and end images from a connected step over MCP', async () => {
+test('captures deterministic opening and later hold images over MCP', async () => {
   test.setTimeout(45000);
   const steps = [
-    { id: crypto.randomUUID(), name: 'Opening', camera: { x: 0, y: 0, zoom: 1 }, moveMs: 0 },
-    { id: crypto.randomUUID(), name: 'Filter', camera: { x: 700, y: 0, zoom: 1 }, moveMs: 4000 },
+    {
+      id: crypto.randomUUID(),
+      name: 'Opening',
+      camera: { x: 0, y: 0, zoom: 1 },
+      moveMs: 0,
+      holdMs: 2000,
+    },
+    {
+      id: crypto.randomUUID(),
+      name: 'Filter',
+      camera: { x: 700, y: 0, zoom: 1 },
+      moveMs: 1000,
+      holdMs: 4000,
+    },
   ];
+  const openingId = steps[0]?.id;
   const stepId = steps[1]?.id;
-  if (!stepId) throw new Error('Missing step');
+  if (!openingId || !stepId) throw new Error('Missing step');
   const source = `import {useStep} from 'prezi';
 import {AbsoluteFill} from 'remotion';
 export default function Scene(){
   const frame=useStep(${JSON.stringify(stepId)});
-  const color=frame===null?'#14211e':frame<60?'#7c3030':frame<120?'#307c30':'#30307c';
+  const opening=useStep(${JSON.stringify(openingId)});
+  const color=frame===null?(opening!==null&&opening>=60?'#21565a':'#14211e'):frame<60?'#7c3030':frame<120?'#307c30':'#30307c';
   return <AbsoluteFill id="preview-marker" style={{backgroundColor:color,color:'white',fontSize:72,padding:88}}>
-    <span>Filter {frame ?? 'pending'}</span>
+    <span>{frame===null?'Opening '+String(opening):'Filter '+String(frame)}</span>
   </AbsoluteFill>;
 }`;
   const { desktop, page, client, slideId, revision, close } = await openConnectedScene(
@@ -29,13 +43,19 @@ export default function Scene(){
   );
   try {
     const before = await page.evaluate(() => window.prezi.snapshot());
-    const capture = async (timeMs: number) => {
+    const capture = async (timeMs: number, targetStepId = stepId) => {
       const requestId = `preview:${crypto.randomUUID()}`;
       expect(
         (
           await client.callTool({
             name: 'capture_preview',
-            arguments: { requestId, expectedRevision: revision, slideId, stepId, timeMs },
+            arguments: {
+              requestId,
+              expectedRevision: revision,
+              slideId,
+              stepId: targetStepId,
+              timeMs,
+            },
           })
         ).structuredContent,
       ).toMatchObject({ result: { ok: true } });
@@ -57,12 +77,16 @@ export default function Scene(){
       });
       return imageSchema.parse(reply.content[0]).data;
     };
+    const openingStart = await capture(0, openingId);
+    const openingEnd = await capture(2000, openingId);
     const middle = await capture(2000);
     const start = await capture(0);
     const end = await capture(4000);
     const repeat = await capture(2000);
     expect(repeat).toBe(middle);
     const files = [
+      { name: 'opening-start.jpg', data: openingStart, expected: [20, 33, 30] },
+      { name: 'opening-hold-end.jpg', data: openingEnd, expected: [33, 86, 90] },
       { name: 'step-start.jpg', data: start, expected: [124, 48, 48] },
       { name: 'step-middle.jpg', data: middle, expected: [48, 124, 48] },
       { name: 'step-end.jpg', data: end, expected: [48, 48, 124] },
@@ -97,6 +121,11 @@ export default function Scene(){
     expect(
       await invalid({ stepId: crypto.randomUUID(), timeMs: 0, expectedRevision: revision }),
     ).toMatchObject({ result: { ok: false } });
+    expect(
+      await invalid({ stepId: openingId, timeMs: 2001, expectedRevision: revision }),
+    ).toMatchObject({
+      result: { ok: false },
+    });
     expect(await invalid({ stepId, timeMs: 4001, expectedRevision: revision })).toMatchObject({
       result: { ok: false },
     });
