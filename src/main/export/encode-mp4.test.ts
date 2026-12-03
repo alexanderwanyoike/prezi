@@ -154,3 +154,35 @@ test('publishes a checked MP4 on a filesystem without hard links', async () => {
     await rm(directory, { recursive: true, force: true });
   }
 }, 30000);
+
+test.each([
+  ['missing encoder', failure('NOT_FOUND', 'FFmpeg not found')],
+  ['full disk', failure('MEDIA_TOOL_FAILED', 'No space left on device')],
+  ['stuck encoder', failure('MEDIA_TIMEOUT', 'The encoder timed out')],
+  [
+    'invalid output',
+    { ok: true as const, value: { stdout: '{}', stderr: '', elapsedMs: 0, peakBytes: null } },
+  ],
+])('does not publish an output after %s', async (_name, response) => {
+  const directory = await mkdtemp(join(tmpdir(), 'prezi-export-failure-'));
+  const path = join(directory, 'video.mp4');
+  try {
+    const result = await encodeMp4(
+      async ({ command, args }) => {
+        if (command === 'ffmpeg') {
+          const temporary = args.at(-1);
+          if (!temporary) throw new Error('Missing temporary path');
+          await writeFile(temporary, 'partial');
+        }
+        return response;
+      },
+      { path, audio: join(directory, 'voice.wav'), frames: 3, durationMs: 100 },
+      () => Promise.resolve({ ok: true, value: 3 }),
+      new AbortController().signal,
+    );
+    expect(result.ok).toBe(false);
+    expect(await readdir(directory)).toEqual([]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
