@@ -18,3 +18,34 @@ test('samples opening and every later start, middle and end on one timeline', ()
     error: { code: 'INVALID_INPUT' },
   });
 });
+
+test('samples the opening and later holds through the greater of hold and move time', () => {
+  const heldSteps = steps.map((step, index) => ({
+    ...step,
+    holdMs: [5000, 6000, 1000][index],
+  }));
+  const timeline = stageTimeline(heldSteps);
+  if (!timeline.ok) throw new Error(timeline.error.message);
+  expect(timeline.value.map(({ start, end }) => [start, end])).toEqual([
+    [0, 150],
+    [151, 331],
+    [332, 392],
+  ]);
+  expect(
+    validationFrames(timeline.value).map(({ step, frame, elapsedMs }) => [
+      step.id,
+      frame,
+      elapsedMs,
+    ]),
+  ).toEqual([
+    ['opening', 0, 0],
+    ['opening', 75, 2500],
+    ['opening', 150, 5000],
+    ['filter', 151, 0],
+    ['filter', 241, 3000],
+    ['filter', 331, 6000],
+    ['outlet', 332, 0],
+    ['outlet', 362, 1000],
+    ['outlet', 392, 2000],
+  ]);
+});
