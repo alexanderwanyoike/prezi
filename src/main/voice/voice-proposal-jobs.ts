@@ -95,7 +95,7 @@ export class VoiceProposalJobs {
             phrases: built.value.phrases,
           },
           fingerprint,
-          { links: built.value.links, replacementId: request.phraseId },
+          { links: built.value.links },
         );
       })
       .catch(() => failure('IO_ERROR', 'Could not prepare the retake.'));
@@ -110,7 +110,7 @@ export class VoiceProposalJobs {
   private start(
     request: VoiceProposalRequest,
     fingerprint: string,
-    retake?: { links: VoiceLink[]; replacementId: string },
+    retake?: { links: VoiceLink[] },
   ): Result<VoiceProposalJob> {
     if (this.closed) return failure('CANCELLED', 'The proposal service is closing.');
     if (!retake && this.pendingRetakes.has(request.requestId))
@@ -150,7 +150,7 @@ export class VoiceProposalJobs {
     const entry: RecordEntry = { job, fingerprint, controller };
     this.records.set(job.id, entry);
     const task = checkPhraseTimes(
-      retake ? request.phrases.filter(({ id }) => id === retake.replacementId) : request.phrases,
+      request.phrases,
       (id) => this.owner.readTranscript(id),
       controller.signal,
     )

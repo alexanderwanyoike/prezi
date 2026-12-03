@@ -7,10 +7,6 @@ import { addTranscribedTake, waitForVoiceJob } from './voice-fixtures';
 import { exportJobSchema } from '../../src/shared/export';
 
 test('exports every numbered frame of an approved voice scene through real MCP', async () => {
-  test.skip(
-    process.env.PREZI_TEST_WHISPER !== '1',
-    'Requires the local verified Whisper installation',
-  );
   const long = process.env.PREZI_TEST_LONG_EXPORT === '1';
   test.setTimeout(long ? 600000 : 120000);
   const stepIds = Array.from({ length: 3 }, () => crypto.randomUUID());
@@ -43,7 +39,7 @@ export default function Scene(){
     });
     const take = await addTranscribedTake(
       client,
-      resolve('.scratch/stack-1/transcription/source/samples/jfk.wav'),
+      resolve('tests/fixtures/whisper/jfk.wav'),
       revision,
     );
     const phrases = Array.from({ length: long ? 9 : 1 }, () => ({
