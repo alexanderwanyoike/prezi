@@ -41,15 +41,10 @@ export function PresentationView({ project, revision, exit }: Props): React.JSX.
   const reveal = slide?.stage ? 0 : Math.min(position.reveal, slide?.reveals.length ?? 0);
   const connected = useConnectedClock(slide);
   const moveConnected = connected.move;
-<<<<<<< HEAD
-  const { heldClock } = connected;
+  const { heldClock, depart } = connected;
   const voice = useVoicePresentation(slide?.id, revision, !!slide?.stage?.phrases);
   const voiceMode = voice.plan !== null;
   const stepId = voiceMode ? voice.stepId : connected.clock?.starts.at(-1)?.stepId;
-=======
-  const { heldClock, depart } = connected;
-  const stepId = connected.clock?.starts.at(-1)?.stepId;
->>>>>>> feature/link-steps-to-words
   const activeSlideId = slide?.id;
   const sceneReady = useCallback(() => {
     if (activeSlideId) ready(activeSlideId, reveal);
@@ -128,11 +123,8 @@ export function PresentationView({ project, revision, exit }: Props): React.JSX.
       begin,
       moveConnected,
       heldClock,
-<<<<<<< HEAD
       voiceMode,
-=======
       depart,
->>>>>>> feature/link-steps-to-words
     ],
   );
   useEffect(() => {
