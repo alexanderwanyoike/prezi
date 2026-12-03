@@ -149,7 +149,7 @@ export default function Scene(){const next=useStep(${JSON.stringify(next)});retu
       Object.assign(dialog, {
         showMessageBox: () => Promise.resolve({ response: 0, checkboxChecked: false }),
       });
-    }, output);
+    }, test.info().outputPath('owner'));
     await start.click();
     await expect(start).toBeEnabled();
     expect(await readFile(output, 'utf8')).toBe('Original');
