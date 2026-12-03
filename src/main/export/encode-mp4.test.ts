@@ -7,6 +7,7 @@ import { RenderWork } from '../source/render-work';
 import { voiceRecording } from '../../../tests/fixtures/voice-recording';
 import { encodeMp4 } from './encode-mp4';
 import { streamFrames } from './frame-sequence';
+import { failure } from '../../shared/result';
 
 test('encodes and validates every HD frame and the audio before publishing', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'prezi-export-test-'));
@@ -61,6 +62,55 @@ test('encodes and validates every HD frame and the audio before publishing', asy
     );
     expect(existing).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
     expect(await readFile(output)).toEqual(bytes);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 30000);
+
+test('preserves a file that appears during capture and cleans a failed export', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'prezi-export-race-'));
+  const audio = join(directory, 'voice.wav');
+  const output = join(directory, 'existing.mp4');
+  const { signal } = new AbortController();
+  const work = new MediaWork(new RenderWork());
+  const input = { path: output, audio, frames: 3, durationMs: 100 };
+  await writeFile(audio, voiceRecording(100));
+  try {
+    const result = await work.run(
+      (tool) =>
+        encodeMp4(
+          tool,
+          input,
+          (send, frameSignal) =>
+            streamFrames(
+              3,
+              (frame) => Promise.resolve({ ok: true, value: Buffer.alloc(1920 * 1080 * 4, frame) }),
+              async (frame, bytes, abortSignal) => {
+                if (frame === 0) await writeFile(output, 'existing');
+                return send(frame, bytes, abortSignal);
+              },
+              frameSignal,
+            ),
+          signal,
+        ),
+      signal,
+    );
+    expect(result).toMatchObject({ ok: false, error: { code: 'CONFLICT' } });
+    expect(await readFile(output, 'utf8')).toBe('existing');
+    expect(await readdir(directory)).toEqual(expect.arrayContaining(['voice.wav', 'existing.mp4']));
+    await rm(output);
+    const failed = await work.run(
+      (tool) =>
+        encodeMp4(
+          tool,
+          input,
+          () => Promise.resolve(failure('IO_ERROR', 'Capture failed')),
+          signal,
+        ),
+      signal,
+    );
+    expect(failed).toMatchObject({ ok: false, error: { code: 'IO_ERROR' } });
+    expect(await readdir(directory)).toEqual(['voice.wav']);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
