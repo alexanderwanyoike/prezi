@@ -62,8 +62,7 @@ export class TranscriptionJobs {
         if (
           current.project.id !== snapshot.project.id ||
           this.owner.mediaPath(take.id) !== path ||
-          !currentTake ||
-          currentTake.durationMs !== take.durationMs ||
+          currentTake?.durationMs !== take.durationMs ||
           currentTake.extension !== take.extension ||
           currentTake.transcriptId
         )
