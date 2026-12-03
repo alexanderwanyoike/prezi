@@ -216,7 +216,10 @@ test('refuses a stage edit that exceeds the one-hour timeline and names the step
       }),
     ).toMatchObject({
       ok: false,
-      error: { code: 'INVALID_INPUT', message: expect.stringContaining('Filter') },
+      error: {
+        code: 'INVALID_INPUT',
+        message: 'Filter: the connected steps exceed a one-hour timeline.',
+      },
     });
     expect(owner.snapshot()).toEqual(before);
     const valid = steps.map((step, index) => ({
