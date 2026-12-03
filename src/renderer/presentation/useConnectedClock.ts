@@ -11,7 +11,7 @@ export function useConnectedClock(slide: Slide | undefined) {
   const entry = entries.get(slideId);
   let clock: StageClock | undefined;
   if (steps) {
-    if (entry && entry.starts.every((start, index) => steps[index]?.id === start.stepId)) {
+    if (entry?.starts.every((start, index) => steps[index]?.id === start.stepId)) {
       clock = entry;
     } else {
       clock = initialStageClock(steps);
@@ -61,7 +61,7 @@ export function useConnectedClock(slide: Slide | undefined) {
   const depart = useCallback(
     (nextSlideId: string, direction: 'advance' | 'back'): void => {
       const current = latest.current;
-      const departureFrame = frame.current.value;
+      const { value: departureFrame } = frame.current;
       setEntries((previous) => {
         const updated = new Map(previous);
         if (direction === 'advance') {
