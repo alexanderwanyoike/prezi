@@ -1,8 +1,7 @@
-import { mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile, readdir, link } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
-import { link } from 'node:fs/promises';
 import { MediaWork } from '../media/media-work';
 import { RenderWork } from '../source/render-work';
 import { voiceRecording } from '../../../tests/fixtures/voice-recording';
