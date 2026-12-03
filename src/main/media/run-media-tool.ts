@@ -1,6 +1,8 @@
 import { spawn, execFile } from 'node:child_process';
 import { failure } from '../../shared/result';
 import type { AppError, Result } from '../../shared/result';
+import type { MediaInput } from './media-input';
+import { writeMediaInput } from './media-input';
 import { locateMediaTool } from './media-tool-path';
 import {
   mediaMemory,
@@ -15,6 +17,7 @@ export interface MediaToolRequest {
   args: readonly string[];
   timeoutMs: number;
   memoryMb?: number;
+  input?: MediaInput;
 }
 
 export interface MediaToolOutput {
@@ -58,7 +61,7 @@ export async function runMediaTool(
     const child = spawn(command, args, {
       windowsHide: true,
       detached: !unit && process.platform !== 'win32',
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stopped: AppError | undefined;
     let launchError: Error | undefined;
@@ -69,6 +72,9 @@ export async function runMediaTool(
     let group: string | null = null;
     let monitoring: Promise<void> | undefined;
     let closed = false;
+    const inputController = new AbortController();
+    let inputTimer: ReturnType<typeof setTimeout> | undefined;
+    let inputTask: Promise<void> | undefined;
 
     const stop = async (): Promise<void> => {
       if (unit) {
@@ -86,8 +92,39 @@ export async function runMediaTool(
     const requestStop = (code: AppError['code'], message: string): void => {
       if (stopped) return;
       stopped = { code, message };
+      inputController.abort();
       void stop();
     };
+    const refreshInput = (): void => {
+      if (inputTimer) clearTimeout(inputTimer);
+      inputTimer = setTimeout(() => {
+        requestStop('IO_ERROR', 'The media tool stopped making input progress.');
+      }, 30000);
+    };
+    child.stdin.on('error', () => {
+      if (request.input && !closed) requestStop('IO_ERROR', 'The media tool closed its input.');
+    });
+    if (request.input) {
+      const produce = request.input;
+      refreshInput();
+      inputTask = Promise.resolve()
+        .then(() =>
+          produce(async (bytes) => {
+            const written = await writeMediaInput(child.stdin, bytes, inputController.signal);
+            if (written.ok) refreshInput();
+            return written;
+          }, inputController.signal),
+        )
+        .then((result) => {
+          if (!result.ok) requestStop(result.error.code, result.error.message);
+          else if (!closed) child.stdin.end();
+        })
+        .catch(() => {
+          requestStop('IO_ERROR', 'The media input producer failed.');
+        });
+    } else {
+      child.stdin.end();
+    }
     const sample = async (): Promise<void> => {
       if (!unit) return;
       if (stopped) {
@@ -132,10 +169,13 @@ export async function runMediaTool(
     });
     child.on('close', (code) => {
       closed = true;
+      inputController.abort();
+      if (inputTimer) clearTimeout(inputTimer);
       clearTimeout(timer);
       clearInterval(interval);
       signal.removeEventListener('abort', abort);
       const finish = async (): Promise<Result<MediaToolOutput>> => {
+        await inputTask;
         await monitoring;
         const status = unit ? await mediaUnitProperty(unit, 'Result') : null;
         if (unit) {
