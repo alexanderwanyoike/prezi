@@ -60,8 +60,12 @@ export function CustomScenePlayer({
           stage: {
             steps: scene.slide.stage.steps,
             clock: scene.stageClock ?? initialStageClock(scene.slide.stage.steps),
+<<<<<<< HEAD
             playing: !still && scene.stageClock !== undefined,
             ...(scene.voiceTrack && !still ? { voice: scene.voiceTrack } : {}),
+=======
+            playing: !still && scene.stageClock !== undefined && !scene.stageClock.held,
+>>>>>>> feature/link-steps-to-words
           },
         }
       : {}),
