@@ -198,3 +198,40 @@ test('stores optional hold times in version 2 archives and rejects invalid hold 
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('refuses a stage edit that exceeds the one-hour timeline and names the step', async () => {
+  const { owner, slide } = projectWithScene();
+  try {
+    const before = owner.snapshot();
+    const steps = connectedSteps().map((step, index) => ({
+      ...step,
+      holdMs: index === 0 ? 2000000 : 1700000,
+    }));
+    expect(
+      owner.edit({
+        requestId: 'long-stage',
+        expectedRevision: 1,
+        label: 'Set connected steps',
+        operations: [{ type: 'setStageSteps', slideId: slide.id, steps }],
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: 'INVALID_INPUT', message: expect.stringContaining('Filter') },
+    });
+    expect(owner.snapshot()).toEqual(before);
+    const valid = steps.map((step, index) => ({
+      ...step,
+      holdMs: index === 0 ? 2000000 : 1500000,
+    }));
+    expect(
+      owner.edit({
+        requestId: 'valid-stage',
+        expectedRevision: 1,
+        label: 'Set connected steps',
+        operations: [{ type: 'setStageSteps', slideId: slide.id, steps: valid }],
+      }),
+    ).toMatchObject({ ok: true });
+  } finally {
+    await owner.dispose();
+  }
+});
