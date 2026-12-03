@@ -41,7 +41,7 @@ async function run() {
   const owner = new ProjectOwner();
   const assets = new SnapshotAssets();
   const editor = new BrowserWindow({ show: false });
-  const signal = new AbortController().signal;
+  const { signal } = new AbortController();
   try {
     registerSceneRuntime(editor);
     registerMedia(editor, owner, undefined, (snapshotId, id) => assets.path(snapshotId, id));
@@ -154,7 +154,7 @@ React.createElement('div',{style:{position:'absolute',left:40,top:240,width:40,h
               `Frame ${String(frame)} has marker ${String(marker)} and ${String(bytes.length)} bytes`,
             );
           const stepMarker = bytes[(260 * 1920 + 60) * 4];
-          const expectedStep = frame < count / 3 ? 0 : frame < (count * 2) / 3 ? 119 : 255;
+          const expectedStep = [0, 119, 255][Math.floor((frame * 3) / count)];
           if (stepMarker !== expectedStep)
             throw new Error(`Incorrect voice step at frame ${String(frame)}`);
           if (frame === 0) {
