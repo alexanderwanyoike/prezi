@@ -1,7 +1,8 @@
 import { mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import * as fs from 'node:fs/promises';
 import { MediaWork } from '../media/media-work';
 import { RenderWork } from '../source/render-work';
 import { voiceRecording } from '../../../tests/fixtures/voice-recording';
@@ -112,6 +113,42 @@ test('preserves a file that appears during capture and cleans a failed export', 
     expect(failed).toMatchObject({ ok: false, error: { code: 'IO_ERROR' } });
     expect(await readdir(directory)).toEqual(['voice.wav']);
   } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 30000);
+
+test('publishes a checked MP4 on a filesystem without hard links', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'prezi-export-no-link-'));
+  const audio = join(directory, 'voice.wav');
+  const output = join(directory, 'video.mp4');
+  const { signal } = new AbortController();
+  const work = new MediaWork(new RenderWork());
+  const hardLink = vi
+    .spyOn(fs, 'link')
+    .mockRejectedValue(Object.assign(new Error('Unsupported'), { code: 'EPERM' }));
+  try {
+    await writeFile(audio, voiceRecording(100));
+    const result = await work.run(
+      (tool) =>
+        encodeMp4(
+          tool,
+          { path: output, audio, frames: 3, durationMs: 100 },
+          (send, frameSignal) =>
+            streamFrames(
+              3,
+              () => Promise.resolve({ ok: true, value: Buffer.alloc(1920 * 1080 * 4) }),
+              send,
+              frameSignal,
+            ),
+          signal,
+        ),
+      signal,
+    );
+    expect(result).toMatchObject({ ok: true, value: { path: output } });
+    expect((await readFile(output)).subarray(4, 8).toString()).toBe('ftyp');
+    expect(await readdir(directory)).toEqual(['video.mp4', 'voice.wav']);
+  } finally {
+    hardLink.mockRestore();
     await rm(directory, { recursive: true, force: true });
   }
 }, 30000);
