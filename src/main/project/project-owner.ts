@@ -713,11 +713,16 @@ export class ProjectOwner {
 
   private editGroup: { id: string; revision: number } | null = null;
 
+  editFromDesktop(input: unknown, historyGroup?: string): Result<ProjectSnapshot> {
+    return this.edit(input, historyGroup, undefined, undefined, true);
+  }
+
   edit(
     input: unknown,
     historyGroup?: string,
     importedTake?: VoiceTake,
     installedTranscriptId?: string,
+    ownerEdit = false,
   ): Result<ProjectSnapshot> {
     if (historyGroup !== undefined && !z.uuid().safeParse(historyGroup).success)
       return failure('INVALID_INPUT', 'The editor history group is invalid.');
@@ -726,7 +731,7 @@ export class ProjectOwner {
     if (this.pendingImports.has(parsed.data.requestId))
       return failure('REQUEST_REUSED', 'This request ID belongs to a pending import.');
     const fingerprint = createHash('sha256')
-      .update(JSON.stringify({ ...parsed.data, historyGroup }))
+      .update(JSON.stringify({ ...parsed.data, historyGroup, ownerEdit }))
       .digest('hex');
     const cached = this.requests.get(parsed.data.requestId);
     if (cached) {
@@ -761,7 +766,8 @@ export class ProjectOwner {
     )
       return failure('INVALID_INPUT', 'Use transcription to register a transcript.');
     const problem = parsed.data.operations.reduce<Result<Project>>(
-      (result, operation) => (result.ok ? applyOperation(result.value, operation) : result),
+      (result, operation) =>
+        result.ok ? applyOperation(result.value, operation, ownerEdit) : result,
       { ok: true, value: this.project },
     );
     if (!problem.ok) return problem;
