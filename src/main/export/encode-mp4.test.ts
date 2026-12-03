@@ -115,3 +115,48 @@ test('preserves a file that appears during capture and cleans a failed export', 
     await rm(directory, { recursive: true, force: true });
   }
 }, 30000);
+
+test('preserves an existing MP4 after a failed owner replacement and replaces it only after verification', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'prezi-owner-export-'));
+  const audio = join(directory, 'voice.wav');
+  const output = join(directory, 'existing.mp4');
+  const { signal } = new AbortController();
+  const work = new MediaWork(new RenderWork());
+  const input = { path: output, audio, frames: 3, durationMs: 100, replaceExisting: true };
+  await writeFile(audio, voiceRecording(100));
+  await writeFile(output, 'Original');
+  try {
+    const failed = await work.run(
+      (tool) =>
+        encodeMp4(
+          tool,
+          input,
+          () => Promise.resolve(failure('IO_ERROR', 'Capture failed')),
+          signal,
+        ),
+      signal,
+    );
+    expect(failed).toMatchObject({ ok: false, error: { code: 'IO_ERROR' } });
+    expect(await readFile(output, 'utf8')).toBe('Original');
+    const complete = await work.run(
+      (tool) =>
+        encodeMp4(
+          tool,
+          input,
+          (send, frameSignal) =>
+            streamFrames(
+              3,
+              () => Promise.resolve({ ok: true, value: Buffer.alloc(1920 * 1080 * 4) }),
+              send,
+              frameSignal,
+            ),
+          signal,
+        ),
+      signal,
+    );
+    expect(complete).toMatchObject({ ok: true });
+    expect((await readFile(output)).subarray(4, 8).toString()).toBe('ftyp');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 30000);
