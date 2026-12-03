@@ -39,7 +39,7 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
   const reveal = slide?.stage ? 0 : Math.min(position.reveal, slide?.reveals.length ?? 0);
   const connected = useConnectedClock(slide);
   const moveConnected = connected.move;
-  const { heldClock } = connected;
+  const { heldClock, depart } = connected;
   const stepId = connected.clock?.starts.at(-1)?.stepId;
   const activeSlideId = slide?.id;
   const sceneReady = useCallback(() => {
@@ -98,6 +98,7 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
           definition: project.scenes?.[slide.scene?.definitionId ?? ''],
         });
       const changingSlide = next.slideId !== position.slideId;
+      if (changingSlide) depart(next.slideId, direction);
       setMotion(
         changingSlide
           ? { definition: project.transition, durationMs: transitionMs, navigation: direction }
@@ -117,6 +118,7 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
       begin,
       moveConnected,
       heldClock,
+      depart,
     ],
   );
   useEffect(() => {
