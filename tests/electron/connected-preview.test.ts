@@ -33,7 +33,7 @@ export default function Scene(){
   const opening=useStep(${JSON.stringify(openingId)});
   const color=frame===null?(opening!==null&&opening>=60?'#21565a':'#14211e'):frame<60?'#7c3030':frame<120?'#307c30':'#30307c';
   return <AbsoluteFill id="preview-marker" style={{backgroundColor:color,color:'white',fontSize:72,padding:88}}>
-    <span>Filter {frame ?? 'pending'}</span>
+    <span>{frame===null?'Opening '+String(opening):'Filter '+String(frame)}</span>
   </AbsoluteFill>;
 }`;
   const { desktop, page, client, slideId, revision, close } = await openConnectedScene(
