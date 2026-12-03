@@ -1,6 +1,7 @@
 import { dialog, ipcMain } from 'electron';
 import type { BrowserWindow, IpcMainInvokeEvent } from 'electron';
 import { lstat } from 'node:fs/promises';
+import { extname } from 'node:path';
 import { z } from 'zod';
 import { failure } from '../../shared/result';
 import { voicePlaybackRequestSchema } from '../../shared/voice-playback';
@@ -48,7 +49,11 @@ export function registerExportIpc(
         filters: [{ name: 'MP4 video', extensions: ['mp4'] }],
       });
       if (chosen.canceled || !chosen.filePath) return failure('CANCELLED', 'Export cancelled.');
-      const info = await lstat(chosen.filePath).catch((error: unknown) => {
+      const path =
+        extname(chosen.filePath).toLowerCase() === '.mp4'
+          ? chosen.filePath
+          : `${chosen.filePath}.mp4`;
+      const info = await lstat(path).catch((error: unknown) => {
         if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
         throw error;
       });
@@ -58,7 +63,7 @@ export function registerExportIpc(
           type: 'warning',
           title: 'Replace video?',
           message: 'A file already exists at this location.',
-          detail: chosen.filePath,
+          detail: path,
           buttons: ['Cancel', 'Replace'],
           defaultId: 0,
           cancelId: 0,
@@ -67,7 +72,7 @@ export function registerExportIpc(
         if (confirmed.response !== 1) return failure('CANCELLED', 'Export cancelled.');
       }
       return jobs.submitOwner(
-        { ...parsed.data, requestId: `export:${crypto.randomUUID()}`, path: chosen.filePath },
+        { ...parsed.data, requestId: `export:${crypto.randomUUID()}`, path },
         info !== null,
       );
     } catch {
