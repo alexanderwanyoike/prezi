@@ -88,13 +88,17 @@ export default function Scene(){const next=useStep(${JSON.stringify(next)});retu
     current += 1;
     await expect(start).toBeEnabled();
     await desktop.evaluate(({ dialog }) => {
-      dialog.showSaveDialog = () => Promise.resolve({ canceled: true, filePath: '' });
+      Object.assign(dialog, {
+        showSaveDialog: () => Promise.resolve({ canceled: true, filePath: '' }),
+      });
     });
     await start.click();
     await expect(page.getByText('Export cancelled', { exact: true })).toBeVisible();
     const cancelPath = test.info().outputPath('cancelled.mp4');
     await desktop.evaluate(({ dialog }, path) => {
-      dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: path });
+      Object.assign(dialog, {
+        showSaveDialog: () => Promise.resolve({ canceled: false, filePath: path }),
+      });
     }, cancelPath);
     await start.click();
     await expect(page.getByRole('progressbar', { name: 'Video export progress' })).toBeVisible();
@@ -131,14 +135,20 @@ export default function Scene(){const next=useStep(${JSON.stringify(next)});retu
     const output = test.info().outputPath('owner.mp4');
     await writeFile(output, 'Original');
     await desktop.evaluate(({ dialog }, path) => {
-      dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: path });
-      dialog.showMessageBox = () => Promise.resolve({ response: 0, checkboxChecked: false });
+      Object.assign(dialog, {
+        showSaveDialog: () => Promise.resolve({ canceled: false, filePath: path }),
+      });
+      Object.assign(dialog, {
+        showMessageBox: () => Promise.resolve({ response: 0, checkboxChecked: false }),
+      });
     }, output);
     await start.click();
     await expect(start).toBeEnabled();
     expect(await readFile(output, 'utf8')).toBe('Original');
     await desktop.evaluate(({ dialog }) => {
-      dialog.showMessageBox = () => Promise.resolve({ response: 1, checkboxChecked: false });
+      Object.assign(dialog, {
+        showMessageBox: () => Promise.resolve({ response: 1, checkboxChecked: false }),
+      });
     });
     await start.focus();
     await page.keyboard.press('Enter');
@@ -148,7 +158,9 @@ export default function Scene(){const next=useStep(${JSON.stringify(next)});retu
     await page.screenshot({ path: test.info().outputPath('export-complete.png') });
     const closingPath = test.info().outputPath('closed.mp4');
     await desktop.evaluate(({ dialog }, path) => {
-      dialog.showSaveDialog = () => Promise.resolve({ canceled: false, filePath: path });
+      Object.assign(dialog, {
+        showSaveDialog: () => Promise.resolve({ canceled: false, filePath: path }),
+      });
     }, closingPath);
     await start.click();
     await expect(page.getByText('Exporting video', { exact: true })).toBeVisible({
