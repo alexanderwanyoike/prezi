@@ -92,3 +92,30 @@ test('bounds shared image imports and rejects missing or unsupported files witho
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('only the image importer can create a shared image registration', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'prezi-image-registration-'));
+  const owner = new ProjectOwner();
+  try {
+    const path = join(directory, 'image.png');
+    await writeFile(path, png);
+    const imported = await owner.importImage(path, 0, 'import');
+    if (!imported.ok) throw Error(imported.error.message);
+    const image = imported.value.project.images?.[0];
+    if (!image) throw Error('Missing image');
+    expect(owner.undo(1).ok).toBe(true);
+    const before = owner.snapshot();
+    expect(
+      owner.edit({
+        requestId: 'register',
+        expectedRevision: before.revision,
+        label: 'Register image',
+        operations: [{ type: 'addImage', image }],
+      }),
+    ).toMatchObject({ ok: false });
+    expect(owner.snapshot()).toEqual(before);
+  } finally {
+    await owner.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
