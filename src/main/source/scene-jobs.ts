@@ -35,7 +35,8 @@ export class SceneJobs {
       request.requestId.startsWith('transition:') ||
       request.requestId.startsWith('transcript:') ||
       request.requestId.startsWith('cuts:') ||
-      request.requestId.startsWith('proposal:')
+      request.requestId.startsWith('proposal:') ||
+      request.requestId.startsWith('export:')
     )
       return failure('INVALID_INPUT', 'That request ID prefix is reserved for another job type.');
     const problem = sceneDefinitionProblem(request.candidate);

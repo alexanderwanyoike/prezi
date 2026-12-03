@@ -17,8 +17,9 @@ export function registerSceneTools(
   jobs: SceneJobs,
   services: JobServices,
 ): void {
-  const { previews, transitions, transcriptions, cuts, proposals } = services;
+  const { previews, transitions, transcriptions, cuts, proposals, exports } = services;
   const route = (id: string) => {
+    if (id.startsWith('export:') && exports) return exports;
     if (id.startsWith('proposal:') && proposals) return proposals;
     if (id.startsWith('cuts:') && cuts) return cuts;
     if (id.startsWith('transcript:') && transcriptions) return transcriptions;
