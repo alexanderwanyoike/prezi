@@ -108,7 +108,7 @@ export function ExportPanel({
           </p>
         ))}
       {(notice ?? message) && <p role="status">{notice ?? message}</p>}
-      {active && job && (
+      {active && (
         <>
           <progress
             aria-label="Video export progress"
