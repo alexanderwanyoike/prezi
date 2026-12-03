@@ -115,16 +115,28 @@ export async function encodeMp4(
           return failure('CONFLICT', 'The existing output file changed during export.');
         await rename(temporary, input.path);
       } else {
-        await link(temporary, input.path).catch(async (error: unknown) => {
-          if (
-            !(error instanceof Error) ||
-            !('code' in error) ||
-            !['EPERM', 'EXDEV', 'ENOTSUP', 'EOPNOTSUPP', 'EACCES'].includes(String(error.code))
-          )
-            throw error;
-          if (cancelled()) throw new Error('Video export cancelled.');
-          await copyFile(temporary, input.path, constants.COPYFILE_EXCL);
-        });
+        const copied = await link(temporary, input.path)
+          .then(() => false)
+          .catch(async (error: unknown) => {
+            if (
+              !(error instanceof Error) ||
+              !('code' in error) ||
+              !['EPERM', 'EXDEV', 'ENOTSUP', 'EOPNOTSUPP', 'EACCES'].includes(String(error.code))
+            )
+              throw error;
+            if (cancelled()) throw new Error('Video export cancelled.');
+            await copyFile(temporary, input.path, constants.COPYFILE_EXCL);
+            return true;
+          });
+        if (copied && cancelled()) {
+          const removed = await rm(input.path, { force: true }).then(
+            () => true,
+            () => false,
+          );
+          return removed
+            ? failure('CANCELLED', 'Video export cancelled.')
+            : failure('IO_ERROR', 'Could not remove the cancelled video export.');
+        }
       }
     } catch (error) {
       if (cancelled()) return failure('CANCELLED', 'Video export cancelled.');
