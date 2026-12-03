@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { resolve } from 'node:path';
 import { rename, writeFile } from 'node:fs/promises';
+import { z } from 'zod';
 import { waitForVoiceJob } from './voice-fixtures';
 import { fileCommand } from './file-command';
-import { z } from 'zod';
 import { openConnectedScene } from './connected-scene';
 
 const takeResult = z.object({
@@ -409,8 +409,36 @@ export default function Scene(){
         })
       ).structuredContent,
     ).toMatchObject({ result: { ok: true } });
-    const archive = test.info().outputPath('retake.prezi'),
-      moved = test.info().outputPath('retake-moved.prezi');
+    const stale = {
+      ...longer,
+      requestId: 'proposal:stale-retake',
+      expectedRevision: retakeBase + 4,
+      firstWord: 2,
+      lastWord: 2,
+    };
+    expect((await retake(stale)).structuredContent).toMatchObject({ result: { ok: true } });
+    await waitForVoiceJob(client, stale.requestId);
+    expect(
+      (
+        await client.callTool({
+          name: 'edit_project',
+          arguments: {
+            requestId: 'rename-retake',
+            expectedRevision: retakeBase + 4,
+            label: 'Rename',
+            operations: [{ type: 'renameProject', name: 'Retake test' }],
+          },
+        })
+      ).structuredContent,
+    ).toMatchObject({ result: { ok: true } });
+    expect(
+      (await client.callTool({ name: 'read_job', arguments: { jobId: stale.requestId } }))
+        .structuredContent,
+    ).toMatchObject({ result: { ok: true, value: { state: 'stale' } } });
+    await expect(page.getByText('Out of date', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve voice track' })).toBeDisabled();
+    const archive = test.info().outputPath('retake.prezi');
+    const moved = test.info().outputPath('retake-moved.prezi');
     await desktop.evaluate(
       ({ dialog }, paths) => {
         Object.assign(dialog, {
@@ -425,6 +453,9 @@ export default function Scene(){
     await rename(archive, moved);
     await fileCommand(page, 'newProject');
     await fileCommand(page, 'open');
+    await expect
+      .poll(() => page.evaluate(() => window.prezi.snapshot()))
+      .toMatchObject({ ok: true, value: { project: { slides: [{ id: slideId }] } } });
     const restored = await page.evaluate(() => window.prezi.snapshot());
     if (!restored.ok) throw new Error(restored.error.message);
     expect((await timeline(restored.value.revision)).structuredContent).toMatchObject({
