@@ -71,7 +71,11 @@ export async function readArchive(path: string): Promise<Result<OpenedArchive>> 
           previous.then(async (current) => {
             const name = `${asset.id}.${asset.extension}`;
             const entry = files.find((file) => file.filename === `assets/${name}`);
-            if (!entry) return [...current, { id: asset.id, path: join(target, name) }];
+            if (!entry) {
+              if (project.takes?.some(({ id }) => id === asset.id))
+                throw new Error(`Missing voice recording: ${asset.name}`);
+              return [...current, { id: asset.id, path: join(target, name) }];
+            }
             let mediaLimit = 8 * 1024 * 1024 * 1024;
             if (project.images?.some(({ id }) => id === asset.id)) mediaLimit = 32 * 1024 * 1024;
             if (project.takes?.some(({ id }) => id === asset.id)) mediaLimit = voiceByteLimit;
