@@ -68,3 +68,43 @@ test('samples the opening and later holds through the greater of hold and move t
     ['outlet', 392, 2000],
   ]);
 });
+
+test('previews opening and later holds at their requested time through the step end', () => {
+  const heldSteps = steps.map((step, index) => ({
+    ...step,
+    holdMs: [5000, 6000, 1000][index],
+  }));
+  expect(stagePreviewPlan(heldSteps)).toMatchObject({ ok: true, value: { frame: 0 } });
+  expect(stagePreviewPlan(heldSteps, { stepId: 'opening', timeMs: 2500 })).toMatchObject({
+    ok: true,
+    value: { frame: 75 },
+  });
+  expect(stagePreviewPlan(heldSteps, { stepId: 'opening', timeMs: 5000 })).toMatchObject({
+    ok: true,
+    value: { frame: 150 },
+  });
+  expect(stagePreviewPlan(heldSteps, { stepId: 'filter', timeMs: 4000 })).toMatchObject({
+    ok: true,
+    value: { frame: 271 },
+  });
+  expect(stagePreviewPlan(heldSteps, { stepId: 'filter', timeMs: 5000 })).toMatchObject({
+    ok: true,
+    value: { frame: 301 },
+  });
+  expect(stagePreviewPlan(heldSteps, { stepId: 'filter', timeMs: 6000 })).toMatchObject({
+    ok: true,
+    value: { frame: 331 },
+  });
+  expect(stagePreviewPlan(heldSteps, { stepId: 'outlet', timeMs: 2000 })).toMatchObject({
+    ok: true,
+    value: { frame: 392 },
+  });
+  expect(stagePreviewPlan(heldSteps, { stepId: 'opening', timeMs: 5001 })).toMatchObject({
+    ok: false,
+    error: { code: 'INVALID_INPUT' },
+  });
+  expect(stagePreviewPlan(heldSteps, { stepId: 'filter', timeMs: 6001 })).toMatchObject({
+    ok: false,
+    error: { code: 'INVALID_INPUT' },
+  });
+});
