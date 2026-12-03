@@ -5,7 +5,6 @@ import { openConnectedScene } from './connected-scene';
 import { addTranscribedTake, waitForVoiceJob } from './voice-fixtures';
 
 test('starts, cancels and confirms video exports in the real desktop', async () => {
-  test.skip(process.env.PREZI_TEST_WHISPER !== '1', 'Requires local Whisper installation');
   test.setTimeout(120000);
   const opening = crypto.randomUUID();
   const next = crypto.randomUUID();
@@ -32,7 +31,7 @@ export default function Scene(){const next=useStep(${JSON.stringify(next)});retu
     await expect(start).toBeDisabled();
     const take = await addTranscribedTake(
       client,
-      resolve('.scratch/stack-1/transcription/source/samples/jfk.wav'),
+      resolve('tests/fixtures/whisper/jfk.wav'),
       revision,
     );
     const phrase = {
