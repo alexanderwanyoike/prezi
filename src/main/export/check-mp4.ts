@@ -12,13 +12,13 @@ const stream = z.object({
   avg_frame_rate: z.string().optional(),
   nb_frames: z.string().optional(),
   nb_read_frames: z.string().optional(),
-  duration: z.coerce.number().finite(),
-  start_time: z.coerce.number().finite(),
+  duration: z.coerce.number(),
+  start_time: z.coerce.number(),
   sample_rate: z.string().optional(),
 });
 const probeSchema = z.object({
   streams: z.array(stream).length(2),
-  format: z.object({ duration: z.coerce.number().finite() }),
+  format: z.object({ duration: z.coerce.number() }),
 });
 
 export async function checkMp4(

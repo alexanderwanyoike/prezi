@@ -21,7 +21,9 @@ const active = (job: ExportJob) => job.state === 'queued' || job.state === 'runn
 
 export class ExportJobs {
   private readonly records = new Map<string, Entry>();
+
   private task: Promise<void> | undefined;
+
   private closed = false;
 
   constructor(
@@ -99,18 +101,21 @@ export class ExportJobs {
     this.task = run;
     return { ok: true, value: structuredClone(job) };
   }
+
   read(id: string): Result<ExportJob> {
     const entry = this.records.get(id);
     return entry
       ? { ok: true, value: structuredClone(entry.job) }
       : failure('NOT_FOUND', 'The export job was not found.');
   }
+
   cancel(id: string): Result<ExportJob> {
     const entry = this.records.get(id);
     if (!entry) return failure('NOT_FOUND', 'The export job was not found.');
     if (active(entry.job)) entry.controller.abort();
     return this.read(id);
   }
+
   async dispose(): Promise<void> {
     this.closed = true;
     this.records.forEach(({ job, controller }) => {

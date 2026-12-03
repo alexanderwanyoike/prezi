@@ -27,7 +27,8 @@ export async function encodeMp4(
 ): Promise<Result<EncodedMp4>> {
   if (!isAbsolute(input.path) || extname(input.path).toLowerCase() !== '.mp4')
     return failure('INVALID_INPUT', 'Choose an absolute MP4 file path.');
-  if (signal.aborted) return failure('CANCELLED', 'Video export cancelled.');
+  const cancelled = () => signal.aborted;
+  if (cancelled()) return failure('CANCELLED', 'Video export cancelled.');
   let directory: string | undefined;
   try {
     const exists = await lstat(input.path)
@@ -100,7 +101,7 @@ export async function encodeMp4(
     if (!result.ok) return result;
     const checked = await checkMp4(tool, temporary, input.frames, input.durationMs);
     if (!checked.ok) return checked;
-    if (signal.aborted) return failure('CANCELLED', 'Video export cancelled.');
+    if (cancelled()) return failure('CANCELLED', 'Video export cancelled.');
     try {
       await link(temporary, input.path);
     } catch (error) {
