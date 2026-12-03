@@ -1,13 +1,16 @@
 import { mkdtemp, readFile, rm, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import { link } from 'node:fs/promises';
 import { MediaWork } from '../media/media-work';
 import { RenderWork } from '../source/render-work';
 import { voiceRecording } from '../../../tests/fixtures/voice-recording';
 import { encodeMp4 } from './encode-mp4';
 import { streamFrames } from './frame-sequence';
 import { failure } from '../../shared/result';
+
+vi.mock('node:fs/promises', { spy: true });
 
 test('encodes and validates every HD frame and the audio before publishing', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'prezi-export-test-'));
@@ -115,6 +118,74 @@ test('preserves a file that appears during capture and cleans a failed export', 
     await rm(directory, { recursive: true, force: true });
   }
 }, 30000);
+
+test('publishes a checked MP4 on a filesystem without hard links', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'prezi-export-no-link-'));
+  const audio = join(directory, 'voice.wav');
+  const output = join(directory, 'video.mp4');
+  const { signal } = new AbortController();
+  const work = new MediaWork(new RenderWork());
+  const hardLink = vi
+    .mocked(link)
+    .mockRejectedValueOnce(Object.assign(new Error('Unsupported'), { code: 'EPERM' }));
+  try {
+    await writeFile(audio, voiceRecording(100));
+    const result = await work.run(
+      (tool) =>
+        encodeMp4(
+          tool,
+          { path: output, audio, frames: 3, durationMs: 100 },
+          (send, frameSignal) =>
+            streamFrames(
+              3,
+              () => Promise.resolve({ ok: true, value: Buffer.alloc(1920 * 1080 * 4) }),
+              send,
+              frameSignal,
+            ),
+          signal,
+        ),
+      signal,
+    );
+    expect(result).toMatchObject({ ok: true, value: { path: output } });
+    expect((await readFile(output)).subarray(4, 8).toString()).toBe('ftyp');
+    expect(await readdir(directory)).toEqual(['video.mp4', 'voice.wav']);
+  } finally {
+    expect(hardLink).toHaveBeenCalled();
+    await rm(directory, { recursive: true, force: true });
+  }
+}, 30000);
+
+test.each([
+  ['missing encoder', failure('NOT_FOUND', 'FFmpeg not found')],
+  ['full disk', failure('MEDIA_TOOL_FAILED', 'No space left on device')],
+  ['stuck encoder', failure('MEDIA_TIMEOUT', 'The encoder timed out')],
+  [
+    'invalid output',
+    { ok: true as const, value: { stdout: '{}', stderr: '', elapsedMs: 0, peakBytes: null } },
+  ],
+])('does not publish an output after %s', async (_name, response) => {
+  const directory = await mkdtemp(join(tmpdir(), 'prezi-export-failure-'));
+  const path = join(directory, 'video.mp4');
+  try {
+    const result = await encodeMp4(
+      async ({ command, args }) => {
+        if (command === 'ffmpeg') {
+          const temporary = args.at(-1);
+          if (!temporary) throw new Error('Missing temporary path');
+          await writeFile(temporary, 'partial');
+        }
+        return response;
+      },
+      { path, audio: join(directory, 'voice.wav'), frames: 3, durationMs: 100 },
+      () => Promise.resolve({ ok: true, value: 3 }),
+      new AbortController().signal,
+    );
+    expect(result.ok).toBe(false);
+    expect(await readdir(directory)).toEqual([]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
 
 test('preserves an existing MP4 after a failed owner replacement and replaces it only after verification', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'prezi-owner-export-'));

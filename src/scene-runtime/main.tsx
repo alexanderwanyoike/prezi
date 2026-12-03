@@ -12,6 +12,7 @@ import type { PresentationTheme } from '../shared/presentation-theme';
 import { presentationFont, presentationTheme } from '../shared/presentation-theme';
 import { useProjectFonts } from '../renderer/useProjectFonts';
 import { stageFrameLimit } from '../shared/presentation/stage-clock';
+import { voiceSyncToleranceSeconds } from '../shared/presentation/voice-timeline';
 import { runtimeMessageSchema } from '../shared/scene-runtime';
 import type { RuntimeState, RuntimeDefinition, RuntimeEvent } from '../shared/scene-runtime';
 import { sceneContext, useScene } from './context';
@@ -61,7 +62,7 @@ function TrackedScene({ sceneComponent: Scene, ...props }: TrackedSceneProps): R
       {stage?.voice && (
         <Html5Audio
           src={stage.voice.url}
-          acceptableTimeShiftInSeconds={0.08}
+          acceptableTimeShiftInSeconds={voiceSyncToleranceSeconds}
           pauseWhenBuffering
           onError={() => {
             failed('The approved voice audio could not play.');

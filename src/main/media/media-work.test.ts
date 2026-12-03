@@ -125,13 +125,15 @@ test.skipIf(!linux)(
     });
     expect(await execute('process.exit(2)')).toMatchObject({
       ok: false,
-      error: { code: 'IO_ERROR' },
+      error: { code: 'MEDIA_TOOL_FAILED' },
     });
     const timed = await execute('setInterval(()=>{},1000)', 250);
     if (timed.ok) throw new Error('The time limit did not stop the tool');
+    expect(timed.error.code).toBe('MEDIA_TIMEOUT');
     expect(timed.error.message).toContain('time limit');
     const excessive = await execute('process.stdout.write(Buffer.alloc(1100000))');
     if (excessive.ok) throw new Error('The output limit did not stop the tool');
+    expect(excessive.error.code).toBe('MEDIA_OUTPUT_LIMIT');
     expect(excessive.error.message).toContain('output exceeded');
   },
 );
@@ -150,7 +152,7 @@ test.skipIf(!linux)('stops memory pressure inside a deliberately small media sco
     new AbortController().signal,
   );
   if (result.ok) throw new Error('The memory limit did not stop the tool');
-  expect(result.error.code).toBe('IO_ERROR');
+  expect(result.error.code).toBe('MEDIA_MEMORY_LIMIT');
   expect(result.error.message).toContain('memory limit');
 });
 
@@ -187,3 +189,46 @@ test.skipIf(!linux || process.env.PREZI_TEST_FFMPEG !== '1')(
     );
   },
 );
+
+test.skipIf(!linux)(
+  'retains a media job when its measured peak reaches the limit without exhaustion',
+  async () => {
+    const unit = await import('./media-unit');
+    const sample = vi
+      .spyOn(unit, 'mediaMemory')
+      .mockResolvedValue({ peakBytes: 64 * 1024 * 1024, limitHit: false });
+    try {
+      expect(
+        await runMediaTool(
+          {
+            command: process.execPath,
+            args: ['-e', 'setTimeout(()=>{},500)'],
+            timeoutMs: 5000,
+            memoryMb: 64,
+          },
+          new AbortController().signal,
+        ),
+      ).toMatchObject({ ok: true });
+      expect(sample).toHaveBeenCalled();
+    } finally {
+      sample.mockRestore();
+    }
+  },
+);
+
+test('allows an encoder to flush beyond the input watchdog after EOF', async () => {
+  const { signal } = new AbortController();
+  const result = await runMediaTool(
+    {
+      command: process.execPath,
+      args: [
+        '-e',
+        "process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.log('flushed'),31000))",
+      ],
+      timeoutMs: 40000,
+      input: (write) => write(Buffer.from('frame')),
+    },
+    signal,
+  );
+  expect(result).toMatchObject({ ok: true, value: { stdout: 'flushed\n' } });
+}, 45000);

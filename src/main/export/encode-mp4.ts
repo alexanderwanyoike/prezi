@@ -1,4 +1,5 @@
-import { lstat, link, mkdtemp, rename, rm } from 'node:fs/promises';
+import { lstat, link, mkdtemp, rename, rm, copyFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
 import { dirname, extname, isAbsolute, join } from 'node:path';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
@@ -113,8 +114,20 @@ export async function encodeMp4(
         )
           return failure('CONFLICT', 'The existing output file changed during export.');
         await rename(temporary, input.path);
-      } else await link(temporary, input.path);
+      } else {
+        await link(temporary, input.path).catch(async (error: unknown) => {
+          if (
+            !(error instanceof Error) ||
+            !('code' in error) ||
+            !['EPERM', 'EXDEV', 'ENOTSUP', 'EOPNOTSUPP', 'EACCES'].includes(String(error.code))
+          )
+            throw error;
+          if (cancelled()) throw new Error('Video export cancelled.');
+          await copyFile(temporary, input.path, constants.COPYFILE_EXCL);
+        });
+      }
     } catch (error) {
+      if (cancelled()) return failure('CANCELLED', 'Video export cancelled.');
       if (error instanceof Error && 'code' in error && error.code === 'EEXIST')
         return failure('CONFLICT', 'The output file already exists.');
       throw error;

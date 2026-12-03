@@ -1,6 +1,7 @@
 import { _electron as electron, expect } from '@playwright/test';
 import { resolve } from 'node:path';
 import type { ConnectedStep } from '../../src/shared/connected-stage';
+import { whisperTestEnvironment } from '../fixtures/whisper-env';
 import { connectDesktopMcp } from './mcp-client';
 
 export async function openConnectedScene(
@@ -17,6 +18,7 @@ export async function openConnectedScene(
             typeof entry[1] === 'string' && entry[0] !== 'ELECTRON_RUN_AS_NODE',
         ),
       ),
+      ...whisperTestEnvironment(),
       PREZI_MCP_PORT: '0',
     },
   });
