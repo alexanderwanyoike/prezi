@@ -91,8 +91,11 @@ export async function captureVoiceFrames(
             stayAwake: true,
           });
           if (native.isEmpty()) return failure('IO_ERROR', 'The requested frame was empty.');
+          const { width, height } = native.getSize();
+          if (Math.abs(width / height - exportWidth / exportHeight) > 0.002)
+            return failure('IO_ERROR', 'The export renderer has the wrong aspect ratio.');
           const image =
-            native.getSize().width === exportWidth && native.getSize().height === exportHeight
+            width === exportWidth && height === exportHeight
               ? native
               : native.resize({ width: exportWidth, height: exportHeight, quality: 'good' });
           const bytes = image.toBitmap();

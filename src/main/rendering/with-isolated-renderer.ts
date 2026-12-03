@@ -33,6 +33,7 @@ export async function withIsolatedRenderer<T>(
     width: options.width ?? 960,
     height: options.height ?? 540,
     useContentSize: options.useContentSize ?? false,
+    ...(options.width && options.height ? { frame: false, enableLargerThanScreen: true } : {}),
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
@@ -74,6 +75,7 @@ export async function withIsolatedRenderer<T>(
   const timer = setTimeout(stop, options.deadline);
   const run = async (): Promise<Result<T>> => {
     await window.loadURL(`prezi-scene://${crypto.randomUUID()}/index.html`);
+    if (options.width && options.height) window.setContentSize(options.width, options.height);
     window.webContents.setZoomFactor(options.zoomFactor ?? 0.5);
     const prepared = await prepareSceneFrame(window.webContents.mainFrame, options.editorPid);
     if (!prepared.ok) return prepared;
