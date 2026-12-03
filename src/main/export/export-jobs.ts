@@ -11,6 +11,7 @@ type Execute = (
   signal: AbortSignal,
   progress: (completed: number, total: number) => void,
   started: () => void,
+  replaceExisting: boolean,
 ) => Promise<Result<ExportOutcome>>;
 interface Entry {
   job: ExportJob;
@@ -31,7 +32,20 @@ export class ExportJobs {
     private readonly execute: Execute,
   ) {}
 
+  latest(): ExportJob | null {
+    const entry = [...this.records.values()].at(-1);
+    return entry ? structuredClone(entry.job) : null;
+  }
+
   submit(input: unknown): Result<ExportJob> {
+    return this.start(input, false);
+  }
+
+  submitOwner(input: unknown, replaceExisting: boolean): Result<ExportJob> {
+    return this.start(input, replaceExisting);
+  }
+
+  private start(input: unknown, replaceExisting: boolean): Result<ExportJob> {
     const parsed = exportRequestSchema.safeParse(input);
     if (
       !parsed.success ||
@@ -40,7 +54,9 @@ export class ExportJobs {
     )
       return failure('INVALID_INPUT', 'Use an export: request ID and an absolute MP4 path.');
     const request = parsed.data;
-    const fingerprint = createHash('sha256').update(JSON.stringify(request)).digest('hex');
+    const fingerprint = createHash('sha256')
+      .update(JSON.stringify({ request, replaceExisting }))
+      .digest('hex');
     const existing = this.records.get(request.requestId);
     if (existing)
       return existing.fingerprint === fingerprint
@@ -76,6 +92,7 @@ export class ExportJobs {
           () => {
             job.state = 'running';
           },
+          replaceExisting,
         ),
       )
       .then((result) => {

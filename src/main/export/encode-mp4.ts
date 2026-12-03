@@ -1,4 +1,4 @@
-import { lstat, link, mkdtemp, rm } from 'node:fs/promises';
+import { lstat, link, mkdtemp, rename, rm } from 'node:fs/promises';
 import { dirname, extname, isAbsolute, join } from 'node:path';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
@@ -11,6 +11,7 @@ interface Mp4Input {
   audio: string;
   frames: number;
   durationMs: number;
+  replaceExisting?: boolean;
 }
 export interface EncodedMp4 {
   path: string;
@@ -31,13 +32,12 @@ export async function encodeMp4(
   if (cancelled()) return failure('CANCELLED', 'Video export cancelled.');
   let directory: string | undefined;
   try {
-    const exists = await lstat(input.path)
-      .then(() => true)
-      .catch((error: unknown) => {
-        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false;
-        throw error;
-      });
-    if (exists) return failure('CONFLICT', 'The output file already exists.');
+    const existing = await lstat(input.path).catch((error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (existing && (!input.replaceExisting || !existing.isFile()))
+      return failure('CONFLICT', 'The output file already exists.');
     directory = await mkdtemp(join(dirname(input.path), '.prezi-export-'));
     const temporary = join(directory, 'video.mp4');
     const result = await tool({
@@ -103,7 +103,17 @@ export async function encodeMp4(
     if (!checked.ok) return checked;
     if (cancelled()) return failure('CANCELLED', 'Video export cancelled.');
     try {
-      await link(temporary, input.path);
+      if (existing && input.replaceExisting) {
+        const current = await lstat(input.path);
+        if (
+          current.dev !== existing.dev ||
+          current.ino !== existing.ino ||
+          current.mtimeMs !== existing.mtimeMs ||
+          current.size !== existing.size
+        )
+          return failure('CONFLICT', 'The existing output file changed during export.');
+        await rename(temporary, input.path);
+      } else await link(temporary, input.path);
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'EEXIST')
         return failure('CONFLICT', 'The output file already exists.');

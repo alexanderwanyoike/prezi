@@ -24,6 +24,7 @@ export function exportVoiceScene(
   signal: AbortSignal,
   progress: (frames: number, total: number) => void,
   started: () => void,
+  replaceExisting = false,
 ): Promise<Result<ExportOutcome>> {
   return work.run(
     async (tool) => {
@@ -56,6 +57,7 @@ export function exportVoiceScene(
               audio: joined.value.path,
               frames: timeline.frameCount,
               durationMs: timeline.durationMs,
+              replaceExisting,
             },
             async (sink, frameSignal) => {
               const captured = await captureVoiceFrames(
