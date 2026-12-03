@@ -116,6 +116,7 @@ export async function runMediaTool(
           }, inputController.signal),
         )
         .then((result) => {
+          if (inputTimer) clearTimeout(inputTimer);
           if (!result.ok) requestStop(result.error.code, result.error.message);
           else if (!closed) child.stdin.end();
         })
