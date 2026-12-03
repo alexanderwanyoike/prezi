@@ -19,7 +19,7 @@ export function ExportPanel({
   const [timeline, setTimeline] = useState<VoiceTimeline | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ jobId: string | null } | null>(null);
   useEffect(() => {
     let mounted = true;
     const refresh = async () => {
@@ -58,7 +58,7 @@ export function ExportPanel({
     try {
       const result = await window.prezi.startExport({ slideId, expectedRevision: revision });
       if (result.ok) setJob(result.value);
-      else if (result.error.code === 'CANCELLED') setNotice('Export cancelled');
+      else if (result.error.code === 'CANCELLED') setNotice({ jobId: job?.id ?? null });
       else setError(result.error.message);
     } finally {
       setChoosing(false);
@@ -80,6 +80,7 @@ export function ExportPanel({
   if (job?.state === 'complete') message = 'Video saved';
   if (job?.state === 'cancelled') message = 'Export cancelled';
   if (job?.state === 'failed') message = job.error?.message ?? 'Export failed';
+  const statusMessage = notice && notice.jobId === (job?.id ?? null) ? 'Export cancelled' : message;
   return (
     <section className="inspector-section" aria-label="Video export">
       <span className="eyebrow">VIDEO EXPORT</span>
@@ -107,7 +108,7 @@ export function ExportPanel({
             {problem.message}
           </p>
         ))}
-      {(notice ?? message) && <p role="status">{notice ?? message}</p>}
+      {statusMessage && <p role="status">{statusMessage}</p>}
       {active && (
         <>
           <progress
