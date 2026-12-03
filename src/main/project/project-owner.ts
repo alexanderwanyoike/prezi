@@ -149,17 +149,31 @@ export class ProjectOwner {
     const take = this.project.takes?.find(({ id }) => id === takeId);
     if (!take) return failure('NOT_FOUND', 'The take no longer exists.');
     if (take.transcriptId) return failure('CONFLICT', 'This take already has a transcript.');
+    const projectId = this.project.id;
+    const sourcePath = this.mediaPath(takeId);
+    if (!sourcePath) return failure('NOT_FOUND', 'The voice take is missing.');
+    const unchanged = () => {
+      const current = this.project.takes?.find(({ id }) => id === takeId);
+      return (
+        this.project.id === projectId &&
+        this.mediaPath(takeId) === sourcePath &&
+        current?.durationMs === take.durationMs &&
+        current.extension === take.extension &&
+        !current.transcriptId
+      );
+    };
     const id = crypto.randomUUID();
     const written = await this.assets.recordTranscript(id, take, words);
     if (!written.ok) return written;
     let result: Result<ProjectSnapshot>;
     if (cancelled()) result = failure('CANCELLED', 'Transcription cancelled.');
-    else if (busy()) result = failure('CONFLICT', 'Another file operation is running.');
+    else if (busy() || this.restarting || !unchanged())
+      result = failure('CONFLICT', 'The voice take changed during transcription.');
     else
       result = this.edit(
         {
           requestId: crypto.randomUUID(),
-          expectedRevision,
+          expectedRevision: this.revision,
           label: 'Transcribe voice take',
           operations: [
             { type: 'setTranscript', takeId, transcript: { id, wordCount: words.length } },
