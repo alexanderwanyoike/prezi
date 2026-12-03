@@ -195,6 +195,24 @@ test('only approved proposal phrases enter shared history and archive', async ()
     await rename(saved, moved);
     expect((await reopened.open(moved, 0)).ok).toBe(true);
     expect(reopened.snapshot().project.slides[0]?.stage?.phrases).toEqual(second);
+    const newId = crypto.randomUUID();
+    expect(
+      reopened.editFromDesktop({
+        requestId: 'owner-copy',
+        expectedRevision: reopened.snapshot().revision,
+        label: 'Duplicate slide',
+        operations: [{ type: 'duplicateSlide', slideId: slide.id, newId }],
+      }),
+    ).toMatchObject({ ok: true });
+    expect(
+      reopened.editFromDesktop({
+        requestId: 'owner-delete',
+        expectedRevision: reopened.snapshot().revision,
+        label: 'Delete slide',
+        operations: [{ type: 'deleteSlide', slideId: slide.id }],
+      }),
+    ).toMatchObject({ ok: true });
+    expect(reopened.snapshot().project.slides.map(({ id }) => id)).toEqual([newId]);
   } finally {
     await review.dispose();
     await jobs.dispose();
