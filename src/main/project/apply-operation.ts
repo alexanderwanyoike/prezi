@@ -5,6 +5,7 @@ import { projectSchema, slideSchema } from '../../shared/project';
 import type { EditOperation, Project } from '../../shared/project';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
+import { stageTimeline } from '../../shared/presentation/stage-timeline';
 
 export function applyOperation(
   project: Project,
@@ -123,6 +124,8 @@ export function applyOperation(
         const updated = { ...slide };
         if (operation.steps) {
           const { steps } = operation;
+          const timeline = stageTimeline(steps);
+          if (!timeline.ok) return timeline;
           updated.stage = {
             ...slide.stage,
             steps,
