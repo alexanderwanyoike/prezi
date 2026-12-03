@@ -187,3 +187,29 @@ test.skipIf(!linux || process.env.PREZI_TEST_FFMPEG !== '1')(
     );
   },
 );
+
+test.skipIf(!linux)(
+  'retains a media job when its measured peak reaches the limit without exhaustion',
+  async () => {
+    const unit = await import('./media-unit');
+    const sample = vi
+      .spyOn(unit, 'mediaMemory')
+      .mockResolvedValue({ peakBytes: 64 * 1024 * 1024, limitHit: false });
+    try {
+      expect(
+        await runMediaTool(
+          {
+            command: process.execPath,
+            args: ['-e', 'setTimeout(()=>{},500)'],
+            timeoutMs: 5000,
+            memoryMb: 64,
+          },
+          new AbortController().signal,
+        ),
+      ).toMatchObject({ ok: true });
+      expect(sample).toHaveBeenCalled();
+    } finally {
+      sample.mockRestore();
+    }
+  },
+);
