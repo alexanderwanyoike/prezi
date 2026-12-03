@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 import { resolve } from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import { z } from 'zod';
+import { voiceTimelineSchema } from '../../src/shared/presentation/voice-timeline';
+import { stageFps } from '../../src/shared/presentation/stage-clock';
 import { openConnectedScene } from './connected-scene';
 import { addTranscribedTake, waitForVoiceJob } from './voice-fixtures';
 import { checkSceneMemory } from './scene-memory';
@@ -70,9 +72,6 @@ test('plays a 90 second linked scene at 29 fps or more within 100 ms audio skew'
     steps,
   );
   try {
-    await desktop.evaluate(({ BrowserWindow }) => {
-      BrowserWindow.getAllWindows()[0]?.webContents.setAudioMuted(true);
-    });
     let current = revision;
     const images = await ['recording-title.png', 'recording-workflow.png'].reduce<
       Promise<string[]>
@@ -119,7 +118,7 @@ test('plays a 90 second linked scene at 29 fps or more within 100 ms audio skew'
     current += 1;
     const take = await addTranscribedTake(
       client,
-      resolve('.scratch/stack-1/transcription/source/samples/jfk.wav'),
+      resolve('tests/fixtures/whisper/jfk.wav'),
       current,
     );
     current = take.revision;
@@ -171,24 +170,29 @@ test('plays a 90 second linked scene at 29 fps or more within 100 ms audio skew'
       ).structuredContent,
     ).toMatchObject({ result: { ok: true } });
     current += 1;
-    expect(
-      (
-        await client.callTool({
-          name: 'read_voice_timeline',
-          arguments: { slideId, expectedRevision: current },
-        })
-      ).structuredContent,
-    ).toMatchObject({
-      result: {
-        ok: true,
-        value: {
-          durationMs: 90000,
-          frameCount: 2700,
-          problems: [],
-          starts: [{ startMs: 0 }, { startMs: 30320 }, { startMs: 60320 }],
-        },
-      },
+    const {
+      result: { value: timeline },
+    } = z
+      .object({
+        result: z.object({ ok: z.literal(true), value: voiceTimelineSchema }),
+      })
+      .parse(
+        (
+          await client.callTool({
+            name: 'read_voice_timeline',
+            arguments: { slideId, expectedRevision: current },
+          })
+        ).structuredContent,
+      );
+    expect(timeline).toMatchObject({
+      durationMs: 90000,
+      frameCount: 2700,
+      problems: [],
+      starts: [{ startMs: 0 }, { startMs: 30320 }, { startMs: 60320 }],
     });
+    const maxRoundingMs = Math.max(
+      ...timeline.starts.map(({ frame, startMs }) => Math.abs((frame * 1000) / stageFps - startMs)),
+    );
     await page.getByRole('button', { name: 'Present', exact: true }).click();
     const stage = page.getByRole('region', { name: 'Presentation stage' });
     await expect(stage).toHaveAttribute('data-busy', 'false');
@@ -216,7 +220,9 @@ test('plays a 90 second linked scene at 29 fps or more within 100 ms audio skew'
     const first = samples[0];
     const last = samples.at(-1);
     if (!first || !last || last.time <= first.time) throw new Error('Missing timing samples');
-    const offsets = samples.map((sample) => Math.abs(sample.audio - sample.frame / 30) * 1000);
+    const offsets = samples.map(
+      (sample) => Math.abs(sample.audio - sample.frame / stageFps) * 1000,
+    );
     const gaps = samples
       .slice(1)
       .map((sample, index) => sample.time - (samples[index]?.time ?? sample.time));
@@ -225,6 +231,8 @@ test('plays a 90 second linked scene at 29 fps or more within 100 ms audio skew'
       lastFrame: last.frame,
       fps: ((samples.length - 1) * 1000) / (last.time - first.time),
       maxOffsetMs: Math.max(...offsets),
+      maxRoundingMs,
+      maxStepSkewMs: Math.max(...offsets) + maxRoundingMs,
       maxGapMs: Math.max(...gaps),
       gapsOver100Ms: gaps.filter((gap) => gap > 100).length,
     };
@@ -236,7 +244,7 @@ test('plays a 90 second linked scene at 29 fps or more within 100 ms audio skew'
     await checkSceneMemory(desktop);
     expect(metrics.lastFrame).toBe(2699);
     expect(metrics.fps).toBeGreaterThanOrEqual(29);
-    expect(metrics.maxOffsetMs).toBeLessThanOrEqual(100);
+    expect(metrics.maxStepSkewMs).toBeLessThanOrEqual(100);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'Present', exact: true })).toBeVisible();
   } finally {
