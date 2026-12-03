@@ -142,9 +142,9 @@ export class ProjectOwner {
     signal: AbortSignal,
   ): Promise<Result<ProjectSnapshot>> {
     const cancelled = () => signal.aborted;
-    const busy = () => this.fileBusy;
+    const busy = () => this.fileBusy || this.restarting;
     if (cancelled()) return failure('CANCELLED', 'Transcription cancelled.');
-    if (this.restarting || busy() || expectedRevision !== this.revision)
+    if (busy() || expectedRevision !== this.revision)
       return failure('CONFLICT', 'The project changed during transcription.');
     const take = this.project.takes?.find(({ id }) => id === takeId);
     if (!take) return failure('NOT_FOUND', 'The take no longer exists.');
@@ -167,7 +167,7 @@ export class ProjectOwner {
     if (!written.ok) return written;
     let result: Result<ProjectSnapshot>;
     if (cancelled()) result = failure('CANCELLED', 'Transcription cancelled.');
-    else if (busy() || this.restarting || !unchanged())
+    else if (busy() || !unchanged())
       result = failure('CONFLICT', 'The voice take changed during transcription.');
     else
       result = this.edit(
