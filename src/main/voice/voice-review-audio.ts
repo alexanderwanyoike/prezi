@@ -16,6 +16,7 @@ interface Audition extends VoiceAudition {
   request: VoiceListenRequest;
   revision: number;
   path: string;
+  proposalPath: string;
   owned?: JoinedVoice;
 }
 
@@ -64,7 +65,9 @@ export class VoiceReviewAudio {
       return failure('CONFLICT', 'This proposal is not ready or is out of date.');
     const controller = new AbortController();
     this.controller = controller;
-    let path = this.jobs.audioPath(request.proposalId);
+    const proposalPath = this.jobs.audioPath(request.proposalId);
+    if (!proposalPath) return failure('NOT_FOUND', 'The proposal audio is missing.');
+    let path = proposalPath;
     let { durationMs } = proposal.value;
     let owned: JoinedVoice | undefined;
     if (request.version === 'current') {
@@ -88,7 +91,7 @@ export class VoiceReviewAudio {
     if (
       attempt !== this.generation ||
       controller.signal.aborted ||
-      !this.jobs.audioPath(request.proposalId)
+      this.jobs.audioPath(request.proposalId) !== proposalPath
     ) {
       if (owned) await owned.dispose().catch(() => undefined);
       return failure('CONFLICT', 'The proposal changed during audio preparation.');
@@ -104,6 +107,7 @@ export class VoiceReviewAudio {
       request,
       revision: snapshot.revision,
       path,
+      proposalPath,
       ...(owned ? { owned } : {}),
     };
     return { ok: true, value: { id, url, durationMs } };
@@ -114,7 +118,7 @@ export class VoiceReviewAudio {
     if (
       audition?.id !== id ||
       audition.revision !== this.owner.snapshot().revision ||
-      !this.jobs.audioPath(audition.request.proposalId)
+      this.jobs.audioPath(audition.request.proposalId) !== audition.proposalPath
     )
       return undefined;
     return audition.path;

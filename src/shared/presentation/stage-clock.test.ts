@@ -10,20 +10,24 @@ const steps = [
 test('starts steps on the ongoing clock and returns to the finished previous step', () => {
   const opening = initialStageClock(steps);
   const second = moveStageClock(steps, opening, 'advance', 30);
-  const third = moveStageClock(steps, second, 'advance', 45);
+  const third = moveStageClock(steps, second, 'advance', 190);
   expect(third.starts).toEqual([
     { stepId: 'opening', frame: 0 },
     { stepId: 'second', frame: 30 },
-    { stepId: 'third', frame: 45 },
+    { stepId: 'third', frame: 190 },
   ]);
   expect(third.seekVersion).toBe(opening.seekVersion);
-  const previous = moveStageClock(steps, third, 'back', 50);
+  const previous = moveStageClock(steps, third, 'back', 220);
   expect(previous.starts).toEqual(second.starts);
-  expect(previous.seekFrame).toBe(150);
+  expect(previous.seekFrame).toBe(190);
+  expect(previous.held).toBe(true);
+  const backToOpening = moveStageClock(steps, previous, 'back', 190);
+  expect(backToOpening.seekFrame).toBe(30);
+  expect(backToOpening.held).toBe(true);
   expect(previous.seekVersion).toBe(third.seekVersion + 1);
-  expect(moveStageClock(steps, previous, 'advance', 160).starts[2]).toEqual({
+  expect(moveStageClock(steps, previous, 'advance', 190).starts[2]).toEqual({
     stepId: 'third',
-    frame: 160,
+    frame: 190,
   });
   expect(moveStageClock(steps, opening, 'advance', 108001).starts[1]?.frame).toBe(stageFrameLimit);
 });

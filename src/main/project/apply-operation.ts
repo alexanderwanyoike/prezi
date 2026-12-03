@@ -6,7 +6,11 @@ import type { EditOperation, Project } from '../../shared/project';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
 
-export function applyOperation(project: Project, operation: EditOperation): Result<Project> {
+export function applyOperation(
+  project: Project,
+  operation: EditOperation,
+  ownerEdit = false,
+): Result<Project> {
   let next = project;
   if (operation.type === 'renameProject') {
     next = { ...project, name: operation.name };
@@ -111,7 +115,7 @@ export function applyOperation(project: Project, operation: EditOperation): Resu
       case 'setStageSteps': {
         if (!slide.scene)
           return failure('INVALID_INPUT', 'A connected stage needs a custom scene.');
-        if (!operation.steps && slide.stage?.phrases?.length)
+        if (!ownerEdit && !operation.steps && slide.stage?.phrases?.length)
           return failure(
             'INVALID_INPUT',
             'Undo the approved voice track before removing the stage.',
@@ -180,12 +184,12 @@ export function applyOperation(project: Project, operation: EditOperation): Resu
         break;
       }
       case 'duplicateSlide':
-        if (slide.stage?.phrases?.length)
+        if (!ownerEdit && slide.stage?.phrases?.length)
           return failure('INVALID_INPUT', 'A slide with approved voice cannot be duplicated.');
         slides.splice(index + 1, 0, { ...slide, id: operation.newId });
         break;
       case 'deleteSlide':
-        if (slide.stage?.phrases?.length)
+        if (!ownerEdit && slide.stage?.phrases?.length)
           return failure(
             'INVALID_INPUT',
             'Undo the approved voice track before deleting the slide.',

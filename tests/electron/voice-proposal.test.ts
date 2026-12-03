@@ -17,10 +17,6 @@ const takeResult = z.object({
 });
 
 test('makes and adjusts a voice proposal through real MCP without changing the project', async () => {
-  test.skip(
-    process.env.PREZI_TEST_WHISPER !== '1',
-    'Requires the local verified Whisper installation',
-  );
   test.setTimeout(120000);
   const openingId = crypto.randomUUID();
   const firstStep = crypto.randomUUID();
@@ -49,7 +45,7 @@ export default function Scene(){
     expect((await client.listTools()).tools.map(({ name }) => name)).toContain(
       'propose_voice_track',
     );
-    const path = resolve('.scratch/stack-1/transcription/source/samples/jfk.wav');
+    const path = resolve('tests/fixtures/whisper/jfk.wav');
     const addTake = async (expectedRevision: number) => {
       const imported = await client.callTool({
         name: 'import_take',
