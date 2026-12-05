@@ -4,7 +4,7 @@ import type { VoiceTake } from '../../shared/voice-take';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
 
-const adjustmentLimit = 500;
+export const phraseAdjustmentLimitMs = 500;
 
 export function checkPhraseRegistration(
   phrases: readonly VoicePhrase[],
@@ -24,6 +24,19 @@ export function checkPhraseRegistration(
   );
 }
 
+export function validPhraseTimes(phrase: VoicePhrase, words: readonly TranscriptWord[]): boolean {
+  const first = words[phrase.firstWord];
+  const last = words[phrase.lastWord];
+  return (
+    !!first &&
+    !!last &&
+    phrase.startMs < first.endMs &&
+    phrase.endMs > last.startMs &&
+    Math.abs(phrase.startMs - first.startMs) <= phraseAdjustmentLimitMs &&
+    Math.abs(phrase.endMs - last.endMs) <= phraseAdjustmentLimitMs
+  );
+}
+
 export async function checkPhraseTimes(
   phrases: readonly VoicePhrase[],
   readTranscript: (takeId: string) => Promise<Result<TranscriptWord[]>>,
@@ -39,18 +52,7 @@ export async function checkPhraseTimes(
         if (!words.ok) return words;
         const valid = phrases
           .filter(({ takeId }) => takeId === id)
-          .every((phrase) => {
-            const first = words.value[phrase.firstWord];
-            const last = words.value[phrase.lastWord];
-            return (
-              first &&
-              last &&
-              phrase.startMs < first.endMs &&
-              phrase.endMs > last.startMs &&
-              Math.abs(phrase.startMs - first.startMs) <= adjustmentLimit &&
-              Math.abs(phrase.endMs - last.endMs) <= adjustmentLimit
-            );
-          });
+          .every((phrase) => validPhraseTimes(phrase, words.value));
         return valid
           ? { ok: true, value: undefined }
           : failure(

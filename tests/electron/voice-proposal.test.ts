@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { resolve } from 'node:path';
-import { writeFile } from 'node:fs/promises';
+import { rename, writeFile } from 'node:fs/promises';
 import { z } from 'zod';
+import { waitForVoiceJob } from './voice-fixtures';
+import { fileCommand } from './file-command';
 import { openConnectedScene } from './connected-scene';
 
 const takeResult = z.object({
@@ -15,7 +17,7 @@ const takeResult = z.object({
 });
 
 test('makes and adjusts a voice proposal through real MCP without changing the project', async () => {
-  test.setTimeout(90000);
+  test.setTimeout(120000);
   const openingId = crypto.randomUUID();
   const firstStep = crypto.randomUUID();
   const secondStep = crypto.randomUUID();
@@ -289,6 +291,178 @@ export default function Scene(){
       .toBe(404);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('button', { name: 'Present', exact: true })).toBeVisible();
+    expect((await client.listTools()).tools.map(({ name }) => name)).toContain('propose_retake');
+    const retakeBase = approvedRevision + 1;
+    const longer = {
+      requestId: 'proposal:longer',
+      expectedRevision: retakeBase,
+      slideId,
+      phraseId: firstPhrase.id,
+      firstWord: 0,
+      lastWord: 2,
+      replacement: { takeId: second.takeId, firstWord: 0, lastWord: 4, startMs: 250, endMs: 3550 },
+    };
+    const retake = (request: typeof longer) =>
+      client.callTool({ name: 'propose_retake', arguments: request });
+    expect((await retake(longer)).structuredContent).toMatchObject({ result: { ok: true } });
+    await waitForVoiceJob(client, longer.requestId);
+    const longJob = await client.callTool({
+      name: 'read_job',
+      arguments: { jobId: longer.requestId },
+    });
+    expect(longJob.structuredContent).toMatchObject({
+      result: {
+        ok: true,
+        value: {
+          state: 'complete',
+          links: [
+            { stepId: firstStep, phraseId: firstPhrase.id, wordPosition: 1, needsCheck: false },
+            { stepId: secondStep, phraseId: secondPhrase.id, wordPosition: 4, needsCheck: false },
+          ],
+          linkProblems: [],
+        },
+      },
+    });
+    expect((await retake(longer)).structuredContent).toEqual(longJob.structuredContent);
+    await page.getByRole('button', { name: 'Play current', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Pause current', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Play proposal', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Approve voice track' })).toBeEnabled();
+    await page.screenshot({ path: test.info().outputPath('retake-longer.png') });
+    await page.getByRole('button', { name: 'Approve voice track' }).click();
+    await expect
+      .poll(() => page.evaluate(() => window.prezi.snapshot()))
+      .toMatchObject({ ok: true, value: { revision: retakeBase + 1 } });
+    expect((await timeline(retakeBase + 1)).structuredContent).toMatchObject({
+      result: {
+        ok: true,
+        value: { problems: [], starts: [{ startMs: 0 }, { startMs: 150 }, { startMs: 4130 }] },
+      },
+    });
+    await page.getByRole('button', { name: 'Present', exact: true }).click();
+    await expect(presentation).toHaveAttribute('data-busy', 'false');
+    await page.getByRole('button', { name: 'Play voice', exact: true }).click();
+    await expect(presentation).toHaveAttribute('data-step', secondStep, { timeout: 10000 });
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Present', exact: true })).toBeVisible();
+    const shorter = {
+      ...longer,
+      requestId: 'proposal:shorter-rejected',
+      expectedRevision: retakeBase + 1,
+      lastWord: 4,
+      replacement: { takeId: first.takeId, firstWord: 2, lastWord: 2, startMs: 650, endMs: 1000 },
+    };
+    expect((await retake(shorter)).structuredContent).toMatchObject({ result: { ok: true } });
+    await waitForVoiceJob(client, shorter.requestId);
+    await expect(page.getByText('Links to check', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Play proposal', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Approve voice track' })).toBeEnabled();
+    await page.screenshot({ path: test.info().outputPath('retake-shorter-flagged.png') });
+    await page.getByRole('button', { name: 'Reject proposal' }).click();
+    expect((await timeline(retakeBase + 1)).structuredContent).toMatchObject({
+      result: {
+        ok: true,
+        value: { problems: [], starts: [{ startMs: 0 }, { startMs: 150 }, { startMs: 4130 }] },
+      },
+    });
+    const approvedShort = { ...shorter, requestId: 'proposal:shorter-approved' };
+    expect((await retake(approvedShort)).structuredContent).toMatchObject({ result: { ok: true } });
+    await waitForVoiceJob(client, approvedShort.requestId);
+    await page.getByRole('button', { name: 'Play proposal', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Approve voice track' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Approve voice track' }).click();
+    await expect
+      .poll(() => page.evaluate(() => window.prezi.snapshot()))
+      .toMatchObject({ ok: true, value: { revision: retakeBase + 2 } });
+    expect((await timeline(retakeBase + 2)).structuredContent).toMatchObject({
+      result: {
+        ok: true,
+        value: {
+          problems: [{ stepId: firstStep }],
+          starts: [{ startMs: 0 }, { stepId: secondStep, startMs: 1180 }],
+        },
+      },
+    });
+    expect(
+      (
+        await client.callTool({
+          name: 'undo',
+          arguments: { requestId: 'undo-retake', expectedRevision: retakeBase + 2 },
+        })
+      ).structuredContent,
+    ).toMatchObject({ result: { ok: true } });
+    expect((await timeline(retakeBase + 3)).structuredContent).toMatchObject({
+      result: {
+        ok: true,
+        value: { problems: [], starts: [{ startMs: 0 }, { startMs: 150 }, { startMs: 4130 }] },
+      },
+    });
+    expect(
+      (
+        await client.callTool({
+          name: 'redo',
+          arguments: { requestId: 'redo-retake', expectedRevision: retakeBase + 3 },
+        })
+      ).structuredContent,
+    ).toMatchObject({ result: { ok: true } });
+    const stale = {
+      ...longer,
+      requestId: 'proposal:stale-retake',
+      expectedRevision: retakeBase + 4,
+      firstWord: 2,
+      lastWord: 2,
+    };
+    expect((await retake(stale)).structuredContent).toMatchObject({ result: { ok: true } });
+    await waitForVoiceJob(client, stale.requestId);
+    expect(
+      (
+        await client.callTool({
+          name: 'edit_project',
+          arguments: {
+            requestId: 'rename-retake',
+            expectedRevision: retakeBase + 4,
+            label: 'Rename',
+            operations: [{ type: 'renameProject', name: 'Retake test' }],
+          },
+        })
+      ).structuredContent,
+    ).toMatchObject({ result: { ok: true } });
+    expect(
+      (await client.callTool({ name: 'read_job', arguments: { jobId: stale.requestId } }))
+        .structuredContent,
+    ).toMatchObject({ result: { ok: true, value: { state: 'stale' } } });
+    await expect(page.getByText('Out of date', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve voice track' })).toBeDisabled();
+    const archive = test.info().outputPath('retake.prezi');
+    const moved = test.info().outputPath('retake-moved.prezi');
+    await desktop.evaluate(
+      ({ dialog }, paths) => {
+        Object.assign(dialog, {
+          showSaveDialog: () => Promise.resolve({ canceled: false, filePath: paths.archive }),
+          showOpenDialog: () => Promise.resolve({ canceled: false, filePaths: [paths.moved] }),
+        });
+      },
+      { archive, moved },
+    );
+    await fileCommand(page, 'save');
+    await expect(page.getByText('Saved on this computer', { exact: true })).toBeVisible();
+    await rename(archive, moved);
+    await fileCommand(page, 'newProject');
+    await fileCommand(page, 'open');
+    await expect
+      .poll(() => page.evaluate(() => window.prezi.snapshot()))
+      .toMatchObject({ ok: true, value: { project: { slides: [{ id: slideId }] } } });
+    const restored = await page.evaluate(() => window.prezi.snapshot());
+    if (!restored.ok) throw new Error(restored.error.message);
+    expect((await timeline(restored.value.revision)).structuredContent).toMatchObject({
+      result: {
+        ok: true,
+        value: {
+          problems: [{ stepId: firstStep }],
+          starts: [{ startMs: 0 }, { stepId: secondStep, startMs: 1180 }],
+        },
+      },
+    });
   } finally {
     await close();
   }

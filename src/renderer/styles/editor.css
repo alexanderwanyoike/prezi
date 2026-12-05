@@ -521,3 +521,12 @@ p.editable-scene-text:empty {
   display: grid;
   gap: 6px;
 }
+
+.voice-link-problems {
+  font-size: 11px;
+  color: var(--text);
+}
+.voice-link-problems ul {
+  margin: 5px 0 0;
+  padding-left: 16px;
+}

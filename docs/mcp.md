@@ -132,3 +132,9 @@ Use the `setStageLinks` operation in `edit_project` with the current revision an
 Use `read_voice_timeline` with a slide ID and the current revision. It reports the total duration, frame count, exact step start times and any missing, cut, flagged or out-of-order links. Start time is the length of all earlier phrases plus the word start minus the phrase start. The opening starts at zero; later steps start on the first 30 fps frame at or after their linked word.
 
 Use `capture_preview` with absolute `voiceTimeMs` instead of `stepId` and `timeMs`. The preview uses the same voice timeline at the corresponding frame. It fails when any link has a problem. Fix the links before trying voice-led playback or export.
+
+## Retakes
+
+Call `propose_retake` with a `proposal:` request ID, the current revision, slide ID, approved `phraseId`, and the zero-based first and last word positions for the old line. Supply `replacement` with a transcribed take ID, first/last word positions and exact start/end times. Prezi retains the old words and audio outside the line, except for excess silence at the new split boundaries. If a transcript gap is longer than 500 ms, Prezi keeps at most 500 ms of that gap next to a retained phrase. The owner can hear the result before approval. It keeps the line identity for the replacement. It moves a link only when the word occurs exactly once in both lines, ignoring capital letters and punctuation. Other links are flagged and shown in the owner review. Later linked words retain their identities and get new start times from the changed phrase lengths.
+
+Poll `read_job` and use `cancel_job` as with a normal voice proposal. The proposal reports updated phrases, links and link problems. It changes no saved data until the owner compares and approves it in Prezi. One Undo restores the original phrases and links. Rejected and stale proposals do not change the project.

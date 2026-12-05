@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { voiceTimelineProblemSchema } from './presentation/voice-timeline';
 import { voiceLinksSchema } from './voice-link';
 import { voicePhrasesSchema } from './voice-phrase';
 import { appErrorSchema } from './result';
@@ -18,6 +19,7 @@ export const voiceProposalJobSchema = z.object({
   state: z.enum(['queued', 'running', 'complete', 'failed', 'cancelled', 'stale', 'approved']),
   durationMs: z.number().int().positive().optional(),
   links: voiceLinksSchema.optional(),
+  linkProblems: z.array(voiceTimelineProblemSchema).max(100).optional(),
   error: appErrorSchema.optional(),
 });
 export type VoiceProposalJob = z.infer<typeof voiceProposalJobSchema>;
