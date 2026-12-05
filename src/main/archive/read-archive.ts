@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ZipReader } from '@zip.js/zip.js';
 import { z } from 'zod';
+import { voiceByteLimit } from '../../shared/voice-take';
 import { fontHeader } from '../media/font-header';
 import { projectAssets } from '../../shared/project-assets';
 import { BoundedBlobReader } from './bounded-blob-reader';
@@ -70,10 +71,14 @@ export async function readArchive(path: string): Promise<Result<OpenedArchive>> 
           previous.then(async (current) => {
             const name = `${asset.id}.${asset.extension}`;
             const entry = files.find((file) => file.filename === `assets/${name}`);
-            if (!entry) return [...current, { id: asset.id, path: join(target, name) }];
-            const mediaLimit = project.images?.some(({ id }) => id === asset.id)
-              ? 32 * 1024 * 1024
-              : 8 * 1024 * 1024 * 1024;
+            if (!entry) {
+              if (project.takes?.some(({ id }) => id === asset.id))
+                throw new Error(`Missing voice recording: ${asset.name}`);
+              return [...current, { id: asset.id, path: join(target, name) }];
+            }
+            let mediaLimit = 8 * 1024 * 1024 * 1024;
+            if (project.images?.some(({ id }) => id === asset.id)) mediaLimit = 32 * 1024 * 1024;
+            if (project.takes?.some(({ id }) => id === asset.id)) mediaLimit = voiceByteLimit;
             if (
               entry.uncompressedSize >
               (['ttf', 'otf', 'woff', 'woff2'].includes(asset.extension)

@@ -1,6 +1,8 @@
 import { app, BrowserWindow, protocol } from 'electron';
 import { join } from 'node:path';
 import { integrateAppImage } from './desktop/appimage-menu';
+import { registerVoiceIpc } from './media/register-voice-ipc';
+import { MediaWork } from './media/media-work';
 import { RenderWork } from './source/render-work';
 import { PreviewJobs } from './previews/preview-jobs';
 import { TransitionJobs } from './transitions/transition-jobs';
@@ -48,7 +50,8 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-const owner = new ProjectOwner();
+const renderWork = new RenderWork();
+const owner = new ProjectOwner(new MediaWork(renderWork));
 const workspace = new WorkspaceOwner(owner);
 let mcp: McpConnection | undefined;
 let sceneJobs: SceneJobs | undefined;
@@ -72,7 +75,6 @@ async function openWindow(): Promise<void> {
     },
   });
   registerSceneRuntime(window);
-  const renderWork = new RenderWork();
   previewJobs = new PreviewJobs(owner, renderWork, (project, id, reveal, signal, connected) =>
     captureSlide(project, id, reveal, signal, window.webContents.mainFrame.osProcessId, connected),
   );
@@ -142,6 +144,7 @@ async function openWindow(): Promise<void> {
   registerDesktopIpc(window);
   registerMedia(window, owner);
   registerFontIpc(window, owner);
+  registerVoiceIpc(window, owner);
   const files = registerFileIpc(window, owner);
   installedUpdates = createInstalledUpdates(() => owner.snapshot().filePath);
   registerUpdateIpc(window, installedUpdates.updates, files.prepareRestart);

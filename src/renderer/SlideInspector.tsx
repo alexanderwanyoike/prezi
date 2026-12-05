@@ -1,4 +1,6 @@
 import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
+import { VoiceTakes } from './VoiceTakes';
+import type { VoiceTake } from '../shared/voice-take';
 import { CustomSceneInspector } from './CustomSceneInspector';
 import type { CustomSceneDefinition, SceneValues } from '../shared/scene-definition';
 import { MediaInspector } from './MediaInspector';
@@ -10,6 +12,9 @@ import type { TextField } from '../shared/text-scene';
 
 interface Props {
   slide: Slide;
+  voiceTakes: readonly VoiceTake[];
+  addTake: () => void;
+  busy: boolean;
   pending: boolean;
   updateMedia: (patch: MediaPatch) => void;
   replaceMedia: () => void;
@@ -26,6 +31,9 @@ interface Props {
 }
 export function SlideInspector({
   slide,
+  voiceTakes,
+  addTake,
+  busy,
   pending,
   selectedField,
   definition,
@@ -54,6 +62,7 @@ export function SlideInspector({
         <span className="small muted">{(index + 1).toString().padStart(2, '0')}</span>
       </div>
       <div className="inspector-body">
+        <VoiceTakes takes={voiceTakes} add={addTake} busy={busy} />
         <div className="inspector-section">
           <span className="eyebrow">{sectionLabel}</span>
           {definition && slide.scene ? (

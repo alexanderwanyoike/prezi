@@ -4,6 +4,9 @@ import { tmpdir } from 'node:os';
 import type { StoredAsset } from '../../shared/project-assets';
 import type { FontCredit, ProjectFont } from '../../shared/fonts';
 import { validateImage } from './validate-image';
+import { importTakeFile } from './import-take';
+import type { MediaWork } from './media-work';
+import type { VoiceTake } from '../../shared/voice-take';
 import { importFontFile } from './import-font';
 import { mediaSchema } from '../../shared/media';
 import type { MediaAsset } from '../../shared/media';
@@ -36,6 +39,16 @@ export class AssetStore {
     assets.forEach((asset) => {
       this.paths.set(asset.id, join(`${path}.assets`, `${asset.id}.${asset.extension}`));
     });
+  }
+
+  async importTake(path: string, work: MediaWork): Promise<Result<VoiceTake>> {
+    const result = await work.run(
+      (tool) => importTakeFile(path, this.root, tool),
+      new AbortController().signal,
+    );
+    if (!result.ok) return result;
+    this.register(result.value.take.id, result.value.path);
+    return { ok: true, value: result.value.take };
   }
 
   async importFont(path: string, credit: FontCredit): Promise<Result<ProjectFont>> {

@@ -212,6 +212,7 @@ const bridge: DesktopBridge = {
   },
   replaceMedia: (id) => request('project:replaceMedia', id),
   replaceFont: (id) => request('project:replaceFont', id),
+  importTake: () => request('project:importTake'),
   importFont: () => request('project:importFont'),
   importMedia: (slideId) => request('project:importMedia', slideId),
   async fullscreen(enabled) {

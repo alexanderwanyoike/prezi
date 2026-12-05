@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { voiceTakeSchema, voiceTakeLimit } from './voice-take';
 import { projectImageSchema, projectImageLimit } from './project-image';
 import { referenceSourcesSchema } from './reference-sources';
 import { transitionDefinitionSchema, transitionDraftSchema } from './transition';
@@ -27,6 +28,7 @@ export const projectSchema = z
     transition: transitionDefinitionSchema.optional(),
     transitionDraft: transitionDraftSchema.optional(),
     fonts: z.array(fontSchema).max(16).optional(),
+    takes: z.array(voiceTakeSchema).max(voiceTakeLimit).optional(),
     images: z.array(projectImageSchema).max(projectImageLimit).optional(),
     theme: presentationThemeSchema.optional(),
     drafts: z.record(z.uuid(), sceneDraftSchema).optional(),
@@ -60,6 +62,13 @@ export const projectSchema = z
       project.slides.some((slide) => slide.media && imageIds.has(slide.media.id))
     )
       context.addIssue({ code: 'custom', message: 'Project image IDs must be unique.' });
+    const takeIds = new Set(project.takes?.map((take) => take.id));
+    if (
+      takeIds.size !== (project.takes?.length ?? 0) ||
+      [...takeIds].some((id) => ids.has(id) || imageIds.has(id)) ||
+      project.slides.some((slide) => slide.media && takeIds.has(slide.media.id))
+    )
+      context.addIssue({ code: 'custom', message: 'Voice take IDs must be unique.' });
     Object.entries(project.scenes ?? {}).forEach(([id, definition]) => {
       const problem = sceneDefinitionProblem(definition);
       if (problem || id !== definition.id)
@@ -92,7 +101,9 @@ export type Slide = z.infer<typeof slideSchema>;
 export type Project = z.infer<typeof projectSchema>;
 
 export function projectArchiveVersion(project: Project): 1 | 2 {
-  return project.images?.length || project.slides.some((slide) => slide.stage !== undefined)
+  return project.takes?.length ||
+    project.images?.length ||
+    project.slides.some((slide) => slide.stage !== undefined)
     ? 2
     : 1;
 }
@@ -124,6 +135,7 @@ export const editRequestSchema = z.object({
         }),
         z.object({ type: z.literal('addFont'), font: fontSchema }),
         z.object({ type: z.literal('addImage'), image: projectImageSchema }),
+        z.object({ type: z.literal('addTake'), take: voiceTakeSchema }),
         z.object({ type: z.literal('replaceFont'), fontId: z.uuid(), font: fontSchema }),
         z.object({
           type: z.literal('updateFont'),

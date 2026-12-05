@@ -12,6 +12,14 @@ jobs:
           node-version: 22
           cache: yarn
       - run: yarn install --frozen-lockfile
+      - name: Install audio verification tools
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
       - run: bash .github/scripts/prepare-worker-session.sh
       - run: yarn verify
       - run: xvfb-run --auto-servernum yarn test:electron
