@@ -7,6 +7,7 @@ export interface SpeechPart {
 // Whisper places words badly next to long pauses, so it hears only the speech parts.
 export const pauseFilter = 'silencedetect=n=-40dB:d=0.7,ametadata=mode=print:file=-';
 const paddingMs = 150;
+const shortestSpeechMs = 300;
 
 export function speechLengthMs(parts: readonly SpeechPart[]): number {
   const last = parts.at(-1);
@@ -36,10 +37,12 @@ export function speechParts(metadata: string, durationMs: number): SpeechPart[] 
     cursor = Math.max(cursor, end);
   });
   if (cursor < durationMs) speech.push([cursor, durationMs]);
-  const padded = speech.map(([start, end]): [number, number] => [
-    Math.max(0, start - paddingMs),
-    Math.min(durationMs, end + paddingMs),
-  ]);
+  const padded = speech
+    .filter(([start, end]) => end - start >= shortestSpeechMs)
+    .map(([start, end]): [number, number] => [
+      Math.max(0, start - paddingMs),
+      Math.min(durationMs, end + paddingMs),
+    ]);
   if (padded.length === 0) return [{ startMs: 0, endMs: durationMs, condensedMs: 0 }];
   return padded.reduce<SpeechPart[]>((parts, [startMs, endMs]) => {
     const last = parts.at(-1);
