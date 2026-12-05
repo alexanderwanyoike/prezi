@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { voicePhrasesSchema } from './voice-phrase';
-import type { VoicePhrase } from './voice-phrase';
-import type { AppError } from './result';
+import { appErrorSchema } from './result';
 
 export const voiceProposalRequestSchema = z.object({
   requestId: z.string().min(1).max(100),
@@ -10,12 +9,13 @@ export const voiceProposalRequestSchema = z.object({
   phrases: voicePhrasesSchema,
 });
 export type VoiceProposalRequest = z.infer<typeof voiceProposalRequestSchema>;
-export interface VoiceProposalJob {
-  id: string;
-  revision: number;
-  slideId: string;
-  phrases: VoicePhrase[];
-  state: 'queued' | 'running' | 'complete' | 'failed' | 'cancelled' | 'stale';
-  durationMs?: number;
-  error?: AppError;
-}
+export const voiceProposalJobSchema = z.object({
+  id: z.string().min(1).max(100),
+  revision: z.number().int().nonnegative(),
+  slideId: z.uuid(),
+  phrases: voicePhrasesSchema,
+  state: z.enum(['queued', 'running', 'complete', 'failed', 'cancelled', 'stale', 'approved']),
+  durationMs: z.number().int().positive().optional(),
+  error: appErrorSchema.optional(),
+});
+export type VoiceProposalJob = z.infer<typeof voiceProposalJobSchema>;

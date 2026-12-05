@@ -96,6 +96,18 @@ export const projectSchema = z
         });
     });
     project.slides.forEach((slide) => {
+      slide.stage?.phrases?.forEach((phrase) => {
+        const take = project.takes?.find(({ id }) => id === phrase.takeId);
+        if (
+          take?.transcriptWordCount === undefined ||
+          phrase.lastWord >= take.transcriptWordCount ||
+          phrase.endMs > take.durationMs
+        )
+          context.addIssue({
+            code: 'custom',
+            message: 'Approved phrases need valid take words and times.',
+          });
+      });
       if (slide.layout === 'process' && slide.reveals.length > 6)
         context.addIssue({
           code: 'custom',
@@ -183,7 +195,7 @@ export const editRequestSchema = z.object({
         z.object({
           type: z.literal('updateSlide'),
           slideId: z.uuid(),
-          patch: slideSchema.omit({ id: true, stage: true }).partial(),
+          patch: slideSchema.omit({ id: true, stage: true }).partial().strict(),
         }),
         z.object({
           type: z.literal('updateMedia'),
@@ -192,7 +204,7 @@ export const editRequestSchema = z.object({
         }),
         z.object({
           type: z.literal('addSlide'),
-          slide: slideSchema.omit({ stage: true }),
+          slide: slideSchema.omit({ stage: true }).strict(),
           index: z.number().int().nonnegative(),
         }),
         z.object({ type: z.literal('duplicateSlide'), slideId: z.uuid(), newId: z.uuid() }),

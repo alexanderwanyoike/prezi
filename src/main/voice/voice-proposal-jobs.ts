@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { ProjectSnapshot } from '../../shared/project';
 import type { ProjectOwner } from '../project/project-owner';
 import type { MediaWork } from '../media/media-work';
 import type { JoinedVoice } from './join-voice';
@@ -118,6 +119,10 @@ export class VoiceProposalJobs {
     return { ok: true, value: structuredClone(job) };
   }
 
+  list(): VoiceProposalJob[] {
+    return [...this.records.values()].slice(-32).map(({ job }) => structuredClone(job));
+  }
+
   read(id: string): Result<VoiceProposalJob> {
     const entry = this.records.get(id);
     return entry
@@ -132,13 +137,35 @@ export class VoiceProposalJobs {
       : undefined;
   }
 
+  approve(id: string, expectedRevision: number): Result<ProjectSnapshot> {
+    const entry = this.records.get(id);
+    if (!entry) return failure('NOT_FOUND', 'The voice proposal no longer exists.');
+    if (
+      entry.job.state !== 'complete' ||
+      !entry.audio ||
+      entry.job.revision !== expectedRevision ||
+      this.owner.snapshot().revision !== expectedRevision
+    )
+      return failure('CONFLICT', 'This voice proposal is out of date or not ready.');
+    entry.job.state = 'approved';
+    const result = this.owner.approveVoiceTrack(
+      entry.job.slideId,
+      expectedRevision,
+      entry.job.phrases,
+    );
+    if (result.ok) this.stop(id, 'approved');
+    else entry.job.state = 'complete';
+    return result;
+  }
+
   cancel(id: string): Result<VoiceProposalJob> {
     const entry = this.records.get(id);
-    if (entry && active(entry)) this.stop(entry.job.id, 'cancelled');
+    if (entry && (active(entry) || entry.job.state === 'stale' || entry.job.state === 'failed'))
+      this.stop(entry.job.id, 'cancelled');
     return this.read(id);
   }
 
-  private stop(id: string, state: 'stale' | 'cancelled'): void {
+  private stop(id: string, state: 'stale' | 'cancelled' | 'approved'): void {
     const entry = this.records.get(id);
     if (!entry) return;
     entry.controller.abort();

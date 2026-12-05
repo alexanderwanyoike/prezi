@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { voicePhrasesSchema } from './voice-phrase';
 
 const cameraCoordinate = z.number().min(-100_000).max(100_000);
 export const cameraPositionSchema = z.object({
@@ -29,6 +30,9 @@ export const connectedStepsSchema = z
     'Connected step IDs must be unique.',
   );
 
-export const connectedStageSchema = z.object({ steps: connectedStepsSchema });
+export const connectedStageSchema = z.object({
+  steps: connectedStepsSchema,
+  phrases: voicePhrasesSchema.optional(),
+});
 
 export type ConnectedStep = z.infer<typeof connectedStepSchema>;

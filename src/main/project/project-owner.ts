@@ -4,6 +4,8 @@ import { extname } from 'node:path';
 import { createHash } from 'node:crypto';
 import { MediaWork } from '../media/media-work';
 import { RenderWork } from '../source/render-work';
+import { voicePhrasesSchema } from '../../shared/voice-phrase';
+import type { VoicePhrase } from '../../shared/voice-phrase';
 import { voiceTakeLimit } from '../../shared/voice-take';
 import { readTranscriptFile } from '../transcription/transcript-file';
 import type { TranscriptWord } from '../../shared/transcript';
@@ -125,6 +127,40 @@ export class ProjectOwner {
     )
       ? this.assets.path(id)
       : undefined;
+  }
+
+  approveVoiceTrack(
+    slideId: string,
+    expectedRevision: number,
+    phrases: readonly VoicePhrase[],
+  ): Result<ProjectSnapshot> {
+    if (this.restarting || this.fileBusy || expectedRevision !== this.revision)
+      return failure('CONFLICT', 'The project changed before voice approval.');
+    const slide = this.project.slides.find(({ id }) => id === slideId);
+    if (!slide?.stage) return failure('NOT_FOUND', 'The connected stage no longer exists.');
+    const { stage } = slide;
+    const checked = voicePhrasesSchema.safeParse(phrases);
+    if (!checked.success) return failure('INVALID_INPUT', 'The voice phrases are invalid.');
+    const next = {
+      ...this.project,
+      slides: this.project.slides.map((item) =>
+        item.id === slideId ? { ...slide, stage: { ...stage, phrases: checked.data } } : item,
+      ),
+    };
+    if (!projectSchema.safeParse(next).success)
+      return failure('INVALID_INPUT', 'The approved phrases reference invalid takes.');
+    if (!this.withinContentBudget(next))
+      return failure('INVALID_INPUT', 'The project exceeds its 8 MiB content budget.');
+    this.past.push({ project: this.project, label: 'Approve voice track' });
+    this.past = this.past.slice(-50);
+    this.future = [];
+    this.editGroup = null;
+    this.project = next;
+    this.revision += 1;
+    this.listeners.forEach((listener) => {
+      listener(this.snapshot());
+    });
+    return { ok: true, value: this.snapshot() };
   }
 
   async readTranscript(takeId: string): Promise<Result<TranscriptWord[]>> {
@@ -677,11 +713,16 @@ export class ProjectOwner {
 
   private editGroup: { id: string; revision: number } | null = null;
 
+  editFromDesktop(input: unknown, historyGroup?: string): Result<ProjectSnapshot> {
+    return this.edit(input, historyGroup, undefined, undefined, true);
+  }
+
   edit(
     input: unknown,
     historyGroup?: string,
     importedTake?: VoiceTake,
     installedTranscriptId?: string,
+    ownerEdit = false,
   ): Result<ProjectSnapshot> {
     if (historyGroup !== undefined && !z.uuid().safeParse(historyGroup).success)
       return failure('INVALID_INPUT', 'The editor history group is invalid.');
@@ -690,7 +731,7 @@ export class ProjectOwner {
     if (this.pendingImports.has(parsed.data.requestId))
       return failure('REQUEST_REUSED', 'This request ID belongs to a pending import.');
     const fingerprint = createHash('sha256')
-      .update(JSON.stringify({ ...parsed.data, historyGroup }))
+      .update(JSON.stringify({ ...parsed.data, historyGroup, ownerEdit }))
       .digest('hex');
     const cached = this.requests.get(parsed.data.requestId);
     if (cached) {
@@ -725,7 +766,8 @@ export class ProjectOwner {
     )
       return failure('INVALID_INPUT', 'Use transcription to register a transcript.');
     const problem = parsed.data.operations.reduce<Result<Project>>(
-      (result, operation) => (result.ok ? applyOperation(result.value, operation) : result),
+      (result, operation) =>
+        result.ok ? applyOperation(result.value, operation, ownerEdit) : result,
       { ok: true, value: this.project },
     );
     if (!problem.ok) return problem;

@@ -500,3 +500,24 @@ p.editable-scene-text:empty {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.voice-review-track {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+.voice-review-track button {
+  grid-column: 1 / -1;
+}
+.voice-review-position {
+  display: grid;
+  gap: 3px;
+}
+.voice-review-position input {
+  width: 100%;
+}
+.voice-review-actions {
+  display: grid;
+  gap: 6px;
+}
