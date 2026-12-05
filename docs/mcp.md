@@ -112,3 +112,7 @@ Call `transcribe_take` with `takeId`, `expectedRevision` and a unique `transcrip
 Whisper DTW supplies one experimental alignment point per token, not a start and end pair. Prezi requires valid DTW metadata and uses the full JSON token start and end offsets for cut boundaries. The public saved output fixture verifies this distinction. The alignment point is not a replacement for a word interval.
 
 Voice tracks use ordered cuts from the copied recordings. The shared join operation uses FFmpeg `aresample`, sample-based `atrim`, `asetpts`, linear `afade` and the safe concat demuxer. It creates mono 48 kHz PCM16 WAV; each cut has up to 5 ms of fade at both ends without changing its length. A track has at most 100 cuts and one hour of audio. The joined file is temporary and is never saved in the project. The same operation is used for later listening, playback and export.
+
+### Suggest cuts
+
+Call `suggest_cuts` with a `cuts:` request ID, current revision, take ID, and zero-based `firstWord` and `lastWord` from the transcript. Poll `read_job` or use `cancel_job`. Prezi checks up to 500 ms outside each word boundary, within the recording and before any adjacent word. It uses FFmpeg `silencedetect` to find pauses of at least 80 ms below -40 dB. The response has suggested `startMs` and `endMs` and a source for each. A `word` source means no suitable pause was found, so that suggestion is less certain. The agent may adjust the times. This operation never changes the project. The owner must listen to every cut before approving it.

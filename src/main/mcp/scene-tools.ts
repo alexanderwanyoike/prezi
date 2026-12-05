@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import type { CutSuggestionJobs } from '../voice/cut-suggestion-jobs';
 import type { TranscriptionJobs } from '../transcription/transcription-jobs';
 import type { SceneJobs } from '../source/scene-jobs';
 import type { PreviewJobs } from '../previews/preview-jobs';
@@ -20,8 +21,10 @@ export function registerSceneTools(
   previews?: PreviewJobs,
   transitions?: TransitionJobs,
   transcriptions?: TranscriptionJobs,
+  cuts?: CutSuggestionJobs,
 ): void {
   const route = (id: string) => {
+    if (id.startsWith('cuts:') && cuts) return cuts;
     if (id.startsWith('transcript:') && transcriptions) return transcriptions;
     if (id.startsWith('transition:') && transitions) return transitions;
     if (id.startsWith('preview:') && previews) return previews;

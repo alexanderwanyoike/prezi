@@ -2,6 +2,7 @@ import { app, BrowserWindow, protocol } from 'electron';
 import { join } from 'node:path';
 import { integrateAppImage } from './desktop/appimage-menu';
 import { registerVoiceIpc } from './media/register-voice-ipc';
+import { CutSuggestionJobs } from './voice/cut-suggestion-jobs';
 import { TranscriptionJobs } from './transcription/transcription-jobs';
 import { TranscribeTake } from './transcription/transcribe-take';
 import { MediaWork } from './media/media-work';
@@ -55,6 +56,7 @@ protocol.registerSchemesAsPrivileged([
 const renderWork = new RenderWork();
 const mediaWork = new MediaWork(renderWork);
 const owner = new ProjectOwner(mediaWork);
+const cutSuggestionJobs = new CutSuggestionJobs(owner, mediaWork);
 const transcriber = new TranscribeTake(mediaWork);
 const transcriptionJobs = new TranscriptionJobs(owner, (path, take, signal, started) =>
   transcriber.run(path, take, signal, started),
@@ -143,6 +145,7 @@ async function openWindow(): Promise<void> {
     previewJobs,
     transitionJobs,
     transcriptionJobs,
+    cutSuggestionJobs,
   );
   if (connected.ok) mcp = connected.value;
   else process.stderr.write(`${connected.error.message}\n`);
@@ -209,7 +212,9 @@ app.on('will-quit', (event) => {
   transitionJobs?.dispose();
   void Promise.allSettled([
     mcp?.close(),
-    transcriptionJobs.dispose().then(() => owner.dispose()),
+    Promise.allSettled([transcriptionJobs.dispose(), cutSuggestionJobs.dispose()]).then(() =>
+      owner.dispose(),
+    ),
   ]).then((results) => {
     results.forEach((result) => {
       if (result.status === 'rejected')
