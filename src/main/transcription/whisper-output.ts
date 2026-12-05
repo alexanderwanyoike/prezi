@@ -35,9 +35,14 @@ export function parseWhisperOutput(input: string, durationMs: number): Result<Tr
     const parsed = outputSchema.safeParse(raw);
     if (!parsed.success) return invalid();
     const words: TranscriptWord[] = [];
+    // Whisper can give a fast word no length. It then ends where the next word or its segment starts.
+    const closeEmptyWord = (endMs: number) => {
+      const last = words.at(-1);
+      if (last && last.startMs === last.endMs) last.endMs = endMs;
+    };
     const valid = parsed.data.transcription.every((segment) => {
       let current: TranscriptWord | undefined;
-      return segment.tokens.every((token) => {
+      const tokensValid = segment.tokens.every((token) => {
         if (/^\[_.*\]$/.test(token.text) && token.t_dtw === -1) return true;
         const { from, to } = token.offsets;
         if (
@@ -53,9 +58,8 @@ export function parseWhisperOutput(input: string, durationMs: number): Result<Tr
         const text = token.text.trim();
         if (text.length === 0) return true;
         if (!current || /^\s/.test(token.text)) {
-          if (words.length >= transcriptWordLimit || from === to) {
-            return false;
-          }
+          if (words.length >= transcriptWordLimit) return false;
+          closeEmptyWord(from);
           current = { position: words.length, text, startMs: from, endMs: to };
           words.push(current);
         } else {
@@ -64,6 +68,8 @@ export function parseWhisperOutput(input: string, durationMs: number): Result<Tr
         }
         return true;
       });
+      if (tokensValid) closeEmptyWord(segment.offsets.to);
+      return tokensValid;
     });
     const checked = transcriptWordsSchema.safeParse(words);
     return valid && checked.success ? { ok: true, value: checked.data } : invalid();
