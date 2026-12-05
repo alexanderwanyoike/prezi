@@ -7,6 +7,7 @@ export const selectionSchema = z.object({
 export const positionSchema = z.object({
   slideId: z.uuid(),
   reveal: z.number().int().min(0).max(30),
+  stepId: z.uuid().optional(),
 });
 export const workspaceSchema = z.object({
   selection: selectionSchema,

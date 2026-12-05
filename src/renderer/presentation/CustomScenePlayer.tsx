@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSceneWatchdog } from './useSceneWatchdog';
 import type { FramePatch } from './FrameEditor';
 import type { CustomSceneDefinition, SceneValues } from '../../shared/scene-definition';
+import { initialStageClock } from '../../shared/presentation/stage-clock';
 import { runtimeEventSchema } from '../../shared/scene-runtime';
 import type { RuntimeState } from '../../shared/scene-runtime';
 import type { SceneProps } from './SlideScene';
@@ -52,7 +53,16 @@ export function CustomScenePlayer({
     active: !still,
     autoplay: !still && !scene.editing,
     selectedLayer: scene.mediaEditing?.selected ? 'media' : (scene.customEditing?.selected ?? null),
-    ...(still ? { probeFrame: 11 } : {}),
+    ...(!scene.slide.stage && still ? { probeFrame: 11 } : {}),
+    ...(scene.slide.stage
+      ? {
+          stage: {
+            steps: scene.slide.stage.steps,
+            clock: scene.stageClock ?? initialStageClock(scene.slide.stage.steps),
+            playing: !still && scene.stageClock !== undefined && !scene.stageClock.held,
+          },
+        }
+      : {}),
   };
   const content = JSON.stringify({
     theme: state.theme,
@@ -82,6 +92,7 @@ export function CustomScenePlayer({
       if (!parsed.success) return;
       const item = parsed.data;
       if (item.type === 'prezi:heartbeat') heartbeat();
+      if (item.type === 'prezi:time') current.current.onStageFrame?.(item.frame, item.seekVersion);
       if (item.type === 'prezi:boot' && item.instance === currentInstance.current)
         setBooted(item.instance);
       if (item.type === 'prezi:status') {

@@ -86,3 +86,5 @@ Human authors use **Code > Transition**, then **Create transition code** or **Ed
 ## Connected stage steps
 
 Use `read_slide` to read a custom scene's optional `stage.steps`. Send `{type: "setStageSteps", slideId, steps}` in a normal `edit_project` batch to set its ordered steps. Each step has a unique UUID `id`, a nonempty `name`, `camera: {x, y, zoom}` and `moveMs`. The stage supports 1 to 100 steps. The opening view has `moveMs: 0`. Send `steps: null` to remove the stage. Save the project as `.prezi` to keep connected content.
+
+When presenting a connected scene, Space or Right Arrow starts the next step. Left Arrow returns to the finished previous step. `useStep(stepId)` from `prezi` returns the number of elapsed composition frames (30 fps) since that step started, or `null` before it starts. Use Remotion interpolation to hold the final animation value. The live clock has a one-hour limit. `read_view` exposes the active `stepId` while the stage is open.
