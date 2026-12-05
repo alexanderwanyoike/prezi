@@ -1,10 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import type { CutSuggestionJobs } from '../voice/cut-suggestion-jobs';
-import type { TranscriptionJobs } from '../transcription/transcription-jobs';
+import type { JobServices } from './job-services';
 import type { SceneJobs } from '../source/scene-jobs';
-import type { PreviewJobs } from '../previews/preview-jobs';
-import type { TransitionJobs } from '../transitions/transition-jobs';
 import { sceneJobRequestSchema } from '../../shared/scene-jobs';
 import type { Result } from '../../shared/result';
 
@@ -18,12 +15,11 @@ function respond(result: Result<unknown>) {
 export function registerSceneTools(
   server: McpServer,
   jobs: SceneJobs,
-  previews?: PreviewJobs,
-  transitions?: TransitionJobs,
-  transcriptions?: TranscriptionJobs,
-  cuts?: CutSuggestionJobs,
+  services: JobServices,
 ): void {
+  const { previews, transitions, transcriptions, cuts, proposals } = services;
   const route = (id: string) => {
+    if (id.startsWith('proposal:') && proposals) return proposals;
     if (id.startsWith('cuts:') && cuts) return cuts;
     if (id.startsWith('transcript:') && transcriptions) return transcriptions;
     if (id.startsWith('transition:') && transitions) return transitions;
@@ -49,7 +45,7 @@ export function registerSceneTools(
     'read_job',
     {
       description:
-        'Read a bounded scene or preview job status, diagnostics and compilation resource measurements. Scene jobs report accepted revisions; previews report captured revisions.',
+        'Read the status and results of a bounded scene or media job. Scene jobs report accepted revisions, previews report captured revisions, and voice proposals report their source revision.',
       inputSchema: z.object({ jobId: z.string().min(1).max(100) }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
@@ -59,7 +55,7 @@ export function registerSceneTools(
     'cancel_job',
     {
       description:
-        'Cancel queued or running scene work. Accepted changes remain in shared Undo history.',
+        'Cancel queued or running work, or discard a temporary voice proposal. Accepted changes remain in shared Undo history.',
       inputSchema: z.object({ jobId: z.string().min(1).max(100) }),
       annotations: {
         readOnlyHint: false,
