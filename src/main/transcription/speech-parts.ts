@@ -8,8 +8,13 @@ export interface SpeechPart {
 export const pauseFilter = 'silencedetect=n=-40dB:d=0.7,ametadata=mode=print:file=-';
 const paddingMs = 150;
 
-function pauses(metadata: string, durationMs: number): Array<[number, number]> {
-  const found: Array<[number, number]> = [];
+export function speechLengthMs(parts: readonly SpeechPart[]): number {
+  const last = parts.at(-1);
+  return last ? last.condensedMs + last.endMs - last.startMs : 0;
+}
+
+function pauses(metadata: string, durationMs: number): [number, number][] {
+  const found: [number, number][] = [];
   let start: number | undefined;
   [...metadata.matchAll(/lavfi\.silence_(start|end)=(-?\d+(?:\.\d+)?)/g)].forEach((match) => {
     const time = Math.min(durationMs, Math.max(0, Math.round(Number(match[2]) * 1000)));
@@ -24,7 +29,7 @@ function pauses(metadata: string, durationMs: number): Array<[number, number]> {
 }
 
 export function speechParts(metadata: string, durationMs: number): SpeechPart[] {
-  const speech: Array<[number, number]> = [];
+  const speech: [number, number][] = [];
   let cursor = 0;
   pauses(metadata, durationMs).forEach(([start, end]) => {
     if (start > cursor) speech.push([cursor, start]);
@@ -44,9 +49,4 @@ export function speechParts(metadata: string, durationMs: number): SpeechPart[] 
     }
     return [...parts, { startMs, endMs, condensedMs: last ? speechLengthMs(parts) : 0 }];
   }, []);
-}
-
-export function speechLengthMs(parts: readonly SpeechPart[]): number {
-  const last = parts.at(-1);
-  return last ? last.condensedMs + last.endMs - last.startMs : 0;
 }
