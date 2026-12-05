@@ -36,6 +36,32 @@ test('reads full Whisper JSON into stable word positions and combined word piece
   });
 });
 
+test('gives a zero-length word the time until the next word or the segment end', () => {
+  const output = JSON.stringify({
+    transcription: [
+      {
+        offsets: { from: 0, to: 1200 },
+        tokens: [
+          token(' over', 100, 220),
+          token(' my', 220, 220),
+          token(' slides', 300, 450),
+          token(' now', 1000, 1000),
+          token('[_TT_60]', 1200, 1200, -1),
+        ],
+      },
+    ],
+  });
+  expect(parseWhisperOutput(output, 1200)).toEqual({
+    ok: true,
+    value: [
+      { position: 0, text: 'over', startMs: 100, endMs: 220 },
+      { position: 1, text: 'my', startMs: 220, endMs: 300 },
+      { position: 2, text: 'slides', startMs: 300, endMs: 450 },
+      { position: 3, text: 'now', startMs: 1000, endMs: 1200 },
+    ],
+  });
+});
+
 test('rejects truncated, untimed, overlapping, out of range and oversized output', () => {
   const samples = [
     '{',
