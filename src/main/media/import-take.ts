@@ -5,19 +5,8 @@ import { voiceByteLimit, voiceExtension, voiceTakeSchema } from '../../shared/vo
 import type { VoiceTake } from '../../shared/voice-take';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
+import { audioInputArgs } from './audio-input';
 import type { MediaTool } from './media-work';
-
-const demuxers = {
-  wav: 'wav',
-  mp3: 'mp3',
-  m4a: 'mov',
-  aac: 'aac',
-  flac: 'flac',
-  ogg: 'ogg',
-  opus: 'ogg',
-  webm: 'matroska',
-  '3gp': 'mov',
-} as const;
 
 const probeSchema = z.object({
   format: z.object({ duration: z.coerce.number().positive() }),
@@ -42,14 +31,7 @@ export async function importTakeFile(
     await copyFile(path, target);
     if ((await stat(target)).size > voiceByteLimit)
       return failure('INVALID_INPUT', 'The audio file exceeds 512 MiB.');
-    const input = [
-      '-protocol_whitelist',
-      'file,pipe',
-      '-f',
-      demuxers[extension.data],
-      '-i',
-      target,
-    ];
+    const input = audioInputArgs(extension.data, target);
     const probe = await tool({
       command: 'ffprobe',
       args: [

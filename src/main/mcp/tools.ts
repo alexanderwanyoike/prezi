@@ -2,6 +2,8 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { isAbsolute } from 'node:path';
 import { assetCreditSchema } from '../../shared/asset-credit';
+import { registerTranscriptionTools } from './transcription-tools';
+import type { TranscriptionJobs } from '../transcription/transcription-jobs';
 import { registerFontTools } from './font-tools';
 import { registerSceneTools } from './scene-tools';
 import { registerPreviewTools } from './preview-tools';
@@ -78,6 +80,7 @@ export function createToolServer(
   jobs?: SceneJobs,
   previews?: PreviewJobs,
   transitions?: TransitionJobs,
+  transcriptions?: TranscriptionJobs,
 ): McpServer {
   function changed(result: Result<ProjectSnapshot>) {
     return toolResult(
@@ -289,6 +292,7 @@ export function createToolServer(
   });
   if (previews) registerPreviewTools(server, previews);
   if (transitions) registerTransitionTools(server, transitions);
-  if (jobs) registerSceneTools(server, jobs, previews, transitions);
+  if (transcriptions) registerTranscriptionTools(server, owner, transcriptions);
+  if (jobs) registerSceneTools(server, jobs, previews, transitions, transcriptions);
   return server;
 }

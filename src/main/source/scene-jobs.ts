@@ -30,7 +30,11 @@ export class SceneJobs {
     if (!parsed.success)
       return failure('INVALID_INPUT', 'The scene compilation request is invalid.');
     const request = parsed.data;
-    if (request.requestId.startsWith('preview:') || request.requestId.startsWith('transition:'))
+    if (
+      request.requestId.startsWith('preview:') ||
+      request.requestId.startsWith('transition:') ||
+      request.requestId.startsWith('transcript:')
+    )
       return failure('INVALID_INPUT', 'That request ID prefix is reserved for another job type.');
     const problem = sceneDefinitionProblem(request.candidate);
     if (problem) return failure('INVALID_INPUT', problem);

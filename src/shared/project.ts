@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { transcriptReferenceSchema } from './transcript';
 import { voiceTakeSchema, voiceTakeLimit } from './voice-take';
 import { projectImageSchema, projectImageLimit } from './project-image';
 import { referenceSourcesSchema } from './reference-sources';
@@ -69,6 +70,22 @@ export const projectSchema = z
       project.slides.some((slide) => slide.media && takeIds.has(slide.media.id))
     )
       context.addIssue({ code: 'custom', message: 'Voice take IDs must be unique.' });
+    const transcriptIds = new Set<string>();
+    project.takes?.forEach(({ transcriptId }) => {
+      if (!transcriptId) return;
+      if (
+        transcriptIds.has(transcriptId) ||
+        takeIds.has(transcriptId) ||
+        imageIds.has(transcriptId) ||
+        ids.has(transcriptId) ||
+        project.slides.some((slide) => slide.media?.id === transcriptId)
+      )
+        context.addIssue({
+          code: 'custom',
+          message: 'Each transcript must belong to one take and have a unique ID.',
+        });
+      transcriptIds.add(transcriptId);
+    });
     Object.entries(project.scenes ?? {}).forEach(([id, definition]) => {
       const problem = sceneDefinitionProblem(definition);
       if (problem || id !== definition.id)
@@ -136,6 +153,11 @@ export const editRequestSchema = z.object({
         z.object({ type: z.literal('addFont'), font: fontSchema }),
         z.object({ type: z.literal('addImage'), image: projectImageSchema }),
         z.object({ type: z.literal('addTake'), take: voiceTakeSchema }),
+        z.object({
+          type: z.literal('setTranscript'),
+          takeId: z.uuid(),
+          transcript: transcriptReferenceSchema,
+        }),
         z.object({ type: z.literal('replaceFont'), fontId: z.uuid(), font: fontSchema }),
         z.object({
           type: z.literal('updateFont'),

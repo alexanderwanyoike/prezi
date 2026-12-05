@@ -2,6 +2,8 @@ import { app, BrowserWindow, protocol } from 'electron';
 import { join } from 'node:path';
 import { integrateAppImage } from './desktop/appimage-menu';
 import { registerVoiceIpc } from './media/register-voice-ipc';
+import { TranscriptionJobs } from './transcription/transcription-jobs';
+import { TranscribeTake } from './transcription/transcribe-take';
 import { MediaWork } from './media/media-work';
 import { RenderWork } from './source/render-work';
 import { PreviewJobs } from './previews/preview-jobs';
@@ -51,7 +53,12 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 const renderWork = new RenderWork();
-const owner = new ProjectOwner(new MediaWork(renderWork));
+const mediaWork = new MediaWork(renderWork);
+const owner = new ProjectOwner(mediaWork);
+const transcriber = new TranscribeTake(mediaWork);
+const transcriptionJobs = new TranscriptionJobs(owner, (path, take, signal, started) =>
+  transcriber.run(path, take, signal, started),
+);
 const workspace = new WorkspaceOwner(owner);
 let mcp: McpConnection | undefined;
 let sceneJobs: SceneJobs | undefined;
@@ -135,6 +142,7 @@ async function openWindow(): Promise<void> {
     sceneJobs,
     previewJobs,
     transitionJobs,
+    transcriptionJobs,
   );
   if (connected.ok) mcp = connected.value;
   else process.stderr.write(`${connected.error.message}\n`);
@@ -199,7 +207,10 @@ app.on('will-quit', (event) => {
   sceneJobs?.dispose();
   previewJobs?.dispose();
   transitionJobs?.dispose();
-  void Promise.allSettled([mcp?.close(), owner.dispose()]).then((results) => {
+  void Promise.allSettled([
+    mcp?.close(),
+    transcriptionJobs.dispose().then(() => owner.dispose()),
+  ]).then((results) => {
     results.forEach((result) => {
       if (result.status === 'rejected')
         process.stderr.write('Prezi could not finish all shutdown cleanup.\n');

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ZipReader } from '@zip.js/zip.js';
 import { z } from 'zod';
+import { transcriptByteLimit } from '../../shared/transcript';
+import { readTranscriptFile } from '../transcription/transcript-file';
 import { voiceByteLimit } from '../../shared/voice-take';
 import { fontHeader } from '../media/font-header';
 import { projectAssets } from '../../shared/project-assets';
@@ -72,6 +74,7 @@ export async function readArchive(path: string): Promise<Result<OpenedArchive>> 
             const name = `${asset.id}.${asset.extension}`;
             const entry = files.find((file) => file.filename === `assets/${name}`);
             if (!entry) {
+              if (asset.extension === 'json') throw new Error('A saved transcript is missing.');
               if (project.takes?.some(({ id }) => id === asset.id))
                 throw new Error(`Missing voice recording: ${asset.name}`);
               return [...current, { id: asset.id, path: join(target, name) }];
@@ -79,6 +82,7 @@ export async function readArchive(path: string): Promise<Result<OpenedArchive>> 
             let mediaLimit = 8 * 1024 * 1024 * 1024;
             if (project.images?.some(({ id }) => id === asset.id)) mediaLimit = 32 * 1024 * 1024;
             if (project.takes?.some(({ id }) => id === asset.id)) mediaLimit = voiceByteLimit;
+            if (asset.extension === 'json') mediaLimit = transcriptByteLimit;
             if (
               entry.uncompressedSize >
               (['ttf', 'otf', 'woff', 'woff2'].includes(asset.extension)
@@ -116,6 +120,18 @@ export async function readArchive(path: string): Promise<Result<OpenedArchive>> 
               } finally {
                 await input.close();
               }
+            }
+            if (asset.extension === 'json') {
+              const take = project.takes?.find(({ transcriptId }) => transcriptId === asset.id);
+              if (take?.transcriptWordCount === undefined)
+                throw new Error('A transcript has no take.');
+              const checked = await readTranscriptFile(
+                destination,
+                take.id,
+                take.transcriptWordCount,
+                take.durationMs,
+              );
+              if (!checked.ok) throw new Error(checked.error.message);
             }
             return [...current, { id: asset.id, path: destination }];
           }),

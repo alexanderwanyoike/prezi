@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import { MediaWork } from '../media/media-work';
 import { RenderWork } from '../source/render-work';
 import { voiceTakeLimit } from '../../shared/voice-take';
+import { readTranscriptFile } from '../transcription/transcript-file';
+import type { TranscriptWord } from '../../shared/transcript';
 import type { VoiceTake } from '../../shared/voice-take';
 import {
   imageExtensionSchema,
@@ -118,9 +120,71 @@ export class ProjectOwner {
   private readonly imageImportRequests = new Set<string>();
 
   mediaPath(id: string): string | undefined {
-    return projectAssets(this.project).some((asset) => asset.id === id)
+    return projectAssets(this.project).some(
+      (asset) => asset.id === id && asset.extension !== 'json',
+    )
       ? this.assets.path(id)
       : undefined;
+  }
+
+  async readTranscript(takeId: string): Promise<Result<TranscriptWord[]>> {
+    const take = this.project.takes?.find(({ id }) => id === takeId);
+    const path = take?.transcriptId && this.assets.path(take.transcriptId);
+    if (take?.transcriptWordCount === undefined || !path)
+      return failure('NOT_FOUND', 'This take has no transcript.');
+    return readTranscriptFile(path, takeId, take.transcriptWordCount, take.durationMs);
+  }
+
+  async installTranscript(
+    takeId: string,
+    expectedRevision: number,
+    words: TranscriptWord[],
+    signal: AbortSignal,
+  ): Promise<Result<ProjectSnapshot>> {
+    const cancelled = () => signal.aborted;
+    const busy = () => this.fileBusy || this.restarting;
+    if (cancelled()) return failure('CANCELLED', 'Transcription cancelled.');
+    if (busy() || expectedRevision !== this.revision)
+      return failure('CONFLICT', 'The project changed during transcription.');
+    const take = this.project.takes?.find(({ id }) => id === takeId);
+    if (!take) return failure('NOT_FOUND', 'The take no longer exists.');
+    if (take.transcriptId) return failure('CONFLICT', 'This take already has a transcript.');
+    const projectId = this.project.id;
+    const sourcePath = this.mediaPath(takeId);
+    if (!sourcePath) return failure('NOT_FOUND', 'The voice take is missing.');
+    const unchanged = () => {
+      const current = this.project.takes?.find(({ id }) => id === takeId);
+      return (
+        this.project.id === projectId &&
+        this.mediaPath(takeId) === sourcePath &&
+        current?.durationMs === take.durationMs &&
+        current.extension === take.extension &&
+        !current.transcriptId
+      );
+    };
+    const id = crypto.randomUUID();
+    const written = await this.assets.recordTranscript(id, take, words);
+    if (!written.ok) return written;
+    let result: Result<ProjectSnapshot>;
+    if (cancelled()) result = failure('CANCELLED', 'Transcription cancelled.');
+    else if (busy() || !unchanged())
+      result = failure('CONFLICT', 'The voice take changed during transcription.');
+    else
+      result = this.edit(
+        {
+          requestId: crypto.randomUUID(),
+          expectedRevision: this.revision,
+          label: 'Transcribe voice take',
+          operations: [
+            { type: 'setTranscript', takeId, transcript: { id, wordCount: words.length } },
+          ],
+        },
+        undefined,
+        undefined,
+        id,
+      );
+    if (!result.ok) await this.assets.discardTranscript(id);
+    return result;
   }
 
   dispose(): Promise<Result<void>> {
@@ -613,7 +677,12 @@ export class ProjectOwner {
 
   private editGroup: { id: string; revision: number } | null = null;
 
-  edit(input: unknown, historyGroup?: string, importedTake?: VoiceTake): Result<ProjectSnapshot> {
+  edit(
+    input: unknown,
+    historyGroup?: string,
+    importedTake?: VoiceTake,
+    installedTranscriptId?: string,
+  ): Result<ProjectSnapshot> {
     if (historyGroup !== undefined && !z.uuid().safeParse(historyGroup).success)
       return failure('INVALID_INPUT', 'The editor history group is invalid.');
     const parsed = editRequestSchema.safeParse(input);
@@ -646,6 +715,15 @@ export class ProjectOwner {
       )
     )
       return failure('INVALID_INPUT', 'Use voice import to register a recording.');
+    if (
+      parsed.data.operations.some(
+        (operation) =>
+          operation.type === 'setTranscript' &&
+          (operation.transcript.id !== installedTranscriptId ||
+            !this.assets.path(operation.transcript.id)),
+      )
+    )
+      return failure('INVALID_INPUT', 'Use transcription to register a transcript.');
     const problem = parsed.data.operations.reduce<Result<Project>>(
       (result, operation) => (result.ok ? applyOperation(result.value, operation) : result),
       { ok: true, value: this.project },
