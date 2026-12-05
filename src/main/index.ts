@@ -73,8 +73,8 @@ async function openWindow(): Promise<void> {
   });
   registerSceneRuntime(window);
   const renderWork = new RenderWork();
-  previewJobs = new PreviewJobs(owner, renderWork, (project, id, reveal, signal) =>
-    captureSlide(project, id, reveal, signal, window.webContents.mainFrame.osProcessId),
+  previewJobs = new PreviewJobs(owner, renderWork, (project, id, reveal, signal, connected) =>
+    captureSlide(project, id, reveal, signal, window.webContents.mainFrame.osProcessId, connected),
   );
   registerPreviewIpc(window, previewJobs);
   transitionJobs = new TransitionJobs(

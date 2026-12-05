@@ -4,12 +4,19 @@ import type { Project, Slide } from './project';
 import { slideSchema } from './project';
 import { presentationThemeSchema } from './presentation-theme';
 
-export const previewRequestSchema = z.object({
-  requestId: z.string().min(9).max(100).startsWith('preview:'),
-  expectedRevision: z.number().int().nonnegative(),
-  slideId: z.uuid(),
-  reveal: z.number().int().min(0).max(30).default(0),
-});
+export const previewRequestSchema = z
+  .object({
+    requestId: z.string().min(9).max(100).startsWith('preview:'),
+    expectedRevision: z.number().int().nonnegative(),
+    slideId: z.uuid(),
+    reveal: z.number().int().min(0).max(30).default(0),
+    stepId: z.uuid().optional(),
+    timeMs: z.number().int().min(0).max(3_600_000).optional(),
+  })
+  .refine(
+    (request) => (request.stepId === undefined) === (request.timeMs === undefined),
+    'A connected preview needs both the step ID and time.',
+  );
 export const previewImageSchema = z.object({
   dataUrl: z.string().startsWith('data:image/jpeg;base64,').max(1400000),
   width: z.literal(960),
@@ -21,6 +28,9 @@ export const previewJobSchema = z.object({
   key: z.string(),
   revision: z.number().int().nonnegative(),
   state: z.enum(['queued', 'rendering', 'complete', 'failed', 'cancelled']),
+  stepId: z.uuid().optional(),
+  timeMs: z.number().int().nonnegative().optional(),
+  frame: z.number().int().nonnegative().optional(),
   image: previewImageSchema.optional(),
   error: z.object({ code: z.string(), message: z.string() }).optional(),
 });
@@ -35,6 +45,7 @@ export function previewKey(project: Project, slide: Slide): string {
     slide: slideSchema.parse(slide),
     theme: project.theme ? presentationThemeSchema.parse(project.theme) : undefined,
     fonts: project.fonts?.map(({ id, extension }) => ({ id, extension })),
+    images: project.images?.map(({ id, name }) => ({ id, name })),
     version: project.scenes?.[slide.scene?.definitionId ?? '']?.version,
     number: project.slides.findIndex((item) => item.id === slide.id) + 1,
     count: project.slides.length,

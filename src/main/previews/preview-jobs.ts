@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { previewImageSchema, previewKey, previewRequestSchema } from '../../shared/preview';
 import type { PreviewJob, PreviewImage } from '../../shared/preview';
+import { stagePreviewPlan } from '../../shared/presentation/stage-timeline';
+import type { StagePreviewPlan } from '../../shared/presentation/stage-timeline';
 import type { Project } from '../../shared/project';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
@@ -22,6 +24,7 @@ export class PreviewJobs {
       slideId: string,
       reveal: number,
       signal: AbortSignal,
+      connected?: StagePreviewPlan,
     ) => Promise<Result<PreviewImage>>,
   ) {}
 
@@ -40,6 +43,17 @@ export class PreviewJobs {
       return failure('CONFLICT', 'Read the latest project revision before capturing.');
     const slide = snapshot.project.slides.find((item) => item.id === request.slideId);
     if (!slide) return failure('NOT_FOUND', 'The slide no longer exists.');
+    if (request.stepId && !slide.stage)
+      return failure('INVALID_INPUT', 'This slide has no connected stage.');
+    if (slide.stage && request.reveal > 0)
+      return failure('INVALID_INPUT', 'Choose a connected step and time for this slide.');
+    const target =
+      request.stepId && request.timeMs !== undefined
+        ? { stepId: request.stepId, timeMs: request.timeMs }
+        : undefined;
+    const plan = slide.stage ? stagePreviewPlan(slide.stage.steps, target) : undefined;
+    if (plan && !plan.ok) return plan;
+    const connected = plan?.ok ? plan.value : undefined;
     if (request.reveal > slide.reveals.length)
       return failure('INVALID_INPUT', 'That reveal does not exist.');
     if (this.controllers.size >= 4)
@@ -50,6 +64,9 @@ export class PreviewJobs {
       key: previewKey(snapshot.project, slide),
       revision: snapshot.revision,
       state: 'queued',
+      ...(connected
+        ? { stepId: connected.stepId, timeMs: connected.timeMs, frame: connected.frame }
+        : {}),
     };
     const controller = new AbortController();
     this.controllers.set(job.id, controller);
@@ -57,7 +74,8 @@ export class PreviewJobs {
     this.trim();
     void this.work
       .run(
-        () => this.capture(snapshot.project, slide.id, request.reveal, controller.signal),
+        () =>
+          this.capture(snapshot.project, slide.id, request.reveal, controller.signal, connected),
         controller.signal,
         () => {
           job.state = 'rendering';
