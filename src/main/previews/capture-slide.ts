@@ -51,6 +51,7 @@ export async function captureSlide(
       const state = {
         theme: project.theme,
         fonts: project.fonts?.map(({ id, name, extension }) => ({ id, name, extension })),
+        images: project.images?.map(({ id, name }) => ({ id, name })),
         title: slide.title,
         body: slide.body,
         reveal,

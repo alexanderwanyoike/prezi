@@ -45,6 +45,7 @@ function summary(snapshot: ProjectSnapshot, referenceSources: Record<string, str
         provenance,
         noticeLength: license?.length ?? 0,
       })),
+      images: snapshot.project.images ?? [],
       sourceFiles: Object.entries(
         projectSources({ ...snapshot.project, sources: referenceSources }),
       ).map(([path, source]) => ({
@@ -189,6 +190,29 @@ export function createToolServer(
       },
     },
     (input) => changed(owner.edit({ ...input, label: `Agent: ${input.label}` })),
+  );
+  server.registerTool(
+    'import_image',
+    {
+      description:
+        'Import a shared project image with optional credits. Use the current revision and a stable request ID for retries.',
+      inputSchema: z.object({
+        requestId: z.string().min(1).max(100),
+        expectedRevision: z.number().int().nonnegative(),
+        path: z.string().min(1).max(4096).refine(isAbsolute),
+        credit: assetCreditSchema.optional(),
+      }),
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (input) =>
+      changed(
+        await owner.importImage(input.path, input.expectedRevision, input.requestId, input.credit),
+      ),
   );
   server.registerTool(
     'import_media',

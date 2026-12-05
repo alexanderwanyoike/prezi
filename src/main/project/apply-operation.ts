@@ -20,6 +20,8 @@ export function applyOperation(project: Project, operation: EditOperation): Resu
     else delete next.transitionDraft;
   } else if (operation.type === 'addFont') {
     next = { ...project, fonts: [...(project.fonts ?? []), operation.font] };
+  } else if (operation.type === 'addImage') {
+    next = { ...project, images: [...(project.images ?? []), operation.image] };
   } else if (operation.type === 'replaceFont') {
     if (!project.fonts?.some((font) => font.id === operation.fontId))
       return failure('NOT_FOUND', 'The font no longer exists.');

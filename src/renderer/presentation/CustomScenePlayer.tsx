@@ -41,6 +41,7 @@ export function CustomScenePlayer({
   const [error, setError] = useState<string | null>(null);
   const state: RuntimeState = {
     fonts: scene.fonts?.map(({ id, name, extension }) => ({ id, name, extension })),
+    images: scene.images?.map(({ id, name }) => ({ id, name })),
     theme: scene.theme,
     title: scene.slide.title,
     body: scene.slide.body,
@@ -72,6 +73,7 @@ export function CustomScenePlayer({
     reveal: state.reveal,
     reveals: state.reveals,
     media: state.media,
+    images: state.images,
   });
   const currentContent = useRef(content);
   currentContent.current = content;

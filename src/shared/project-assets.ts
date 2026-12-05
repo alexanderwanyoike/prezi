@@ -11,6 +11,7 @@ export function projectAssets(project: Project): StoredAsset[] {
       [
         ...project.slides.flatMap((slide) => (slide.media ? [slide.media] : [])),
         ...(project.fonts ?? []),
+        ...(project.images ?? []),
       ].map((asset) => [asset.id, asset]),
     ).values(),
   ];

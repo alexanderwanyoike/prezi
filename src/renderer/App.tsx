@@ -279,6 +279,7 @@ export function App(): React.JSX.Element {
             <SlideCanvas
               theme={snapshot.project.theme}
               fonts={snapshot.project.fonts}
+              images={snapshot.project.images}
               definition={snapshot.project.scenes?.[slide.scene?.definitionId ?? '']}
               customEditing={{
                 selected: selectedField?.startsWith('layer/') ? selectedField.slice(6) : null,

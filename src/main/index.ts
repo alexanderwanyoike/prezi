@@ -113,6 +113,7 @@ async function openWindow(): Promise<void> {
             window.webContents.mainFrame.osProcessId,
             project.theme,
             project.fonts,
+            project.images,
           )
         : Promise.resolve(failure('NOT_FOUND', 'The slide no longer exists.'));
     },

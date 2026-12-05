@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { RotateCcw } from 'lucide-react';
+import type { ProjectImage } from '../../shared/project-image';
 import type { ProjectFont } from '../../shared/fonts';
 import type { PresentationTheme } from '../../shared/presentation-theme';
 import type { CustomSceneDefinition } from '../../shared/scene-definition';
@@ -11,6 +12,7 @@ import type { SceneEditing } from './SceneText';
 
 interface Props {
   fonts?: ProjectFont[] | undefined;
+  images?: ProjectImage[] | undefined;
   theme?: PresentationTheme | undefined;
   slide: Slide;
   pending: boolean;
@@ -25,6 +27,7 @@ export function SlideCanvas({
   slide,
   theme,
   fonts,
+  images,
   index,
   count,
   editing,
@@ -61,6 +64,7 @@ export function SlideCanvas({
               slide,
               theme,
               fonts,
+              images,
               reveal: step,
               slideNumber: index + 1,
               slideCount: count,

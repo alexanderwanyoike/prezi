@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { rm } from 'node:fs/promises';
+import { extname } from 'node:path';
 import { createHash } from 'node:crypto';
+import {
+  imageExtensionSchema,
+  projectImageLimit,
+  projectImageSchema,
+} from '../../shared/project-image';
 import { builtInSceneSources } from '../../shared/scene-sources';
 import type { SourceCatalog } from '../../shared/reference-sources';
 import { assetCreditSchema } from '../../shared/asset-credit';
@@ -103,6 +109,8 @@ export class ProjectOwner {
 
   private readonly assets = new AssetStore();
 
+  private readonly imageImportRequests = new Set<string>();
+
   mediaPath(id: string): string | undefined {
     return projectAssets(this.project).some((asset) => asset.id === id)
       ? this.assets.path(id)
@@ -188,6 +196,72 @@ export class ProjectOwner {
       return await result;
     } finally {
       this.pendingImports.delete(id);
+    }
+  }
+
+  async importImage(
+    path: string,
+    expectedRevision: number,
+    requestId: string,
+    credit: AssetCredit = {},
+  ): Promise<Result<ProjectSnapshot>> {
+    const metadata = assetCreditSchema.safeParse(credit);
+    if (!metadata.success || !z.string().min(1).max(100).safeParse(requestId).success)
+      return failure('INVALID_INPUT', 'The image import metadata is invalid.');
+    if (!imageExtensionSchema.safeParse(extname(path).slice(1).toLowerCase()).success)
+      return failure('INVALID_INPUT', 'Choose a PNG, JPEG, WebP or GIF image.');
+    const fingerprint = createHash('sha256')
+      .update(
+        JSON.stringify({ kind: 'importImage', path, expectedRevision, credit: metadata.data }),
+      )
+      .digest('hex');
+    const cached = this.requests.get(requestId);
+    if (cached)
+      return cached.fingerprint === fingerprint
+        ? { ok: true, value: structuredClone(cached.snapshot) }
+        : failure('REQUEST_REUSED', 'This request ID belongs to a different change.');
+    const pending = this.pendingImports.get(requestId);
+    if (pending)
+      return pending.fingerprint === fingerprint
+        ? pending.result
+        : failure('REQUEST_REUSED', 'This request ID belongs to a different import.');
+    if (
+      this.restarting ||
+      this.fileBusy ||
+      this.pendingImports.size ||
+      expectedRevision !== this.revision
+    )
+      return failure('CONFLICT', 'The project changed or a file operation is running.');
+    if ((this.project.images?.length ?? 0) >= projectImageLimit)
+      return failure('INVALID_INPUT', 'A project supports up to 32 shared images.');
+    const run = async (): Promise<Result<ProjectSnapshot>> => {
+      const imported = await this.assets.import(path);
+      if (!imported.ok) return imported;
+      const image = projectImageSchema.safeParse({ ...imported.value, ...metadata.data });
+      if (!image.success) return failure('INVALID_INPUT', 'The project image is invalid.');
+      const registrationId = crypto.randomUUID();
+      this.imageImportRequests.add(registrationId);
+      try {
+        const result = this.edit({
+          requestId: registrationId,
+          expectedRevision,
+          label: 'Agent: Import image',
+          operations: [{ type: 'addImage', image: image.data }],
+        });
+        if (result.ok) this.remember(requestId, fingerprint, result.value);
+        return result;
+      } finally {
+        this.imageImportRequests.delete(registrationId);
+      }
+    };
+    this.fileBusy = true;
+    const result = run();
+    this.pendingImports.set(requestId, { fingerprint, result });
+    try {
+      return await result;
+    } finally {
+      this.pendingImports.delete(requestId);
+      this.fileBusy = false;
     }
   }
 
@@ -495,6 +569,13 @@ export class ProjectOwner {
     }
     if (this.restarting || parsed.data.expectedRevision !== this.revision)
       return failure('CONFLICT', 'The project changed. Read its latest revision and retry.');
+    if (
+      parsed.data.operations.some(
+        (operation) =>
+          operation.type === 'addImage' && !this.imageImportRequests.has(parsed.data.requestId),
+      )
+    )
+      return failure('INVALID_INPUT', 'Use image import to register a shared image.');
     const problem = parsed.data.operations.reduce<Result<Project>>(
       (result, operation) => (result.ok ? applyOperation(result.value, operation) : result),
       { ok: true, value: this.project },

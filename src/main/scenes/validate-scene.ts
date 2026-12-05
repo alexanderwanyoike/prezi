@@ -1,6 +1,7 @@
 import type { BrowserWindow } from 'electron';
 import { setTimeout as pause } from 'node:timers/promises';
 import { z } from 'zod';
+import type { ProjectImage } from '../../shared/project-image';
 import type { ProjectFont } from '../../shared/fonts';
 import type { PresentationTheme } from '../../shared/presentation-theme';
 import { withIsolatedRenderer } from '../rendering/with-isolated-renderer';
@@ -31,6 +32,7 @@ export async function validateScene(
   editorPid: number,
   theme?: PresentationTheme,
   fonts?: ProjectFont[],
+  images?: ProjectImage[],
 ): Promise<Result<void>> {
   if (signal.aborted) return failure('CANCELLED', 'Scene validation was cancelled.');
   const deadline = 20000 + (slide.reveals.length + 1) * 12 * 100;
@@ -55,6 +57,7 @@ export async function validateScene(
       const state = {
         theme,
         fonts: fonts?.map(({ id, name, extension }) => ({ id, name, extension })),
+        images: images?.map(({ id, name }) => ({ id, name })),
         title: slide.title,
         body: slide.body,
         reveal: 0,
