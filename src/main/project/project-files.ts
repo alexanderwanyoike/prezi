@@ -1,6 +1,6 @@
 import { open, readFile, rename, rm, stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { projectSchema } from '../../shared/project';
+import { projectArchiveVersion, projectSchema } from '../../shared/project';
 import type { Project } from '../../shared/project';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
@@ -42,7 +42,7 @@ export async function readProject(path: string): Promise<Result<Project>> {
       return failure('INVALID_INPUT', 'Project files must be smaller than 8 MiB.');
     const parsed: unknown = JSON.parse(await readFile(path, 'utf8'));
     const validated = projectSchema.safeParse(parsed);
-    if (!validated.success)
+    if (!validated.success || projectArchiveVersion(validated.data) === 2)
       return failure('INVALID_INPUT', 'This is not a supported version 1 Prezi project.');
     if (
       new Set(validated.data.slides.map((slide) => slide.id)).size !== validated.data.slides.length

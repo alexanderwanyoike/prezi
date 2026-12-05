@@ -16,7 +16,12 @@ import { writeArchive } from '../archive/write-archive';
 import { AssetStore } from '../media/asset-store';
 import { readProject, writeProject } from './project-files';
 import { applyOperation } from './apply-operation';
-import { createProject, editRequestSchema, projectSchema } from '../../shared/project';
+import {
+  createProject,
+  editRequestSchema,
+  projectArchiveVersion,
+  projectSchema,
+} from '../../shared/project';
 import type { Project, ProjectSnapshot } from '../../shared/project';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
@@ -349,6 +354,8 @@ export class ProjectOwner {
       return failure('CONFLICT', 'Another file operation or restart is still running.');
     if (!this.withinContentBudget(this.project))
       return failure('INVALID_INPUT', 'The project exceeds its 8 MiB content budget.');
+    if (!path.toLowerCase().endsWith('.prezi') && projectArchiveVersion(this.project) === 2)
+      return failure('INVALID_INPUT', 'Use a .prezi file to save connected content.');
     this.fileBusy = true;
     const content = structuredClone(this.project);
     const project: Project = this.referenceSources

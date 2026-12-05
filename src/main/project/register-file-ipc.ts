@@ -3,6 +3,7 @@ import type { BrowserWindow } from 'electron';
 import { join } from 'node:path';
 import { confirmReplacement as confirmContentReplacement } from './confirm-replacement';
 import type { ProjectOwner } from './project-owner';
+import { projectArchiveVersion } from '../../shared/project';
 import type { ProjectSnapshot } from '../../shared/project';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
@@ -14,7 +15,11 @@ async function save(
 ): Promise<Result<ProjectSnapshot>> {
   const snapshot = owner.snapshot();
   let path = snapshot.filePath;
-  if (!path || saveAs) {
+  if (
+    !path ||
+    saveAs ||
+    (projectArchiveVersion(snapshot.project) === 2 && !path.toLowerCase().endsWith('.prezi'))
+  ) {
     const chosen = await dialog.showSaveDialog(window, {
       title: 'Save presentation',
       defaultPath:

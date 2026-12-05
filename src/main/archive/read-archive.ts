@@ -9,7 +9,7 @@ import { fontHeader } from '../media/font-header';
 import { projectAssets } from '../../shared/project-assets';
 import { BoundedBlobReader } from './bounded-blob-reader';
 import { readTextEntry } from './read-text-entry';
-import { projectSchema } from '../../shared/project';
+import { projectArchiveVersion, projectSchema } from '../../shared/project';
 import type { Project } from '../../shared/project';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
@@ -39,13 +39,17 @@ export async function readArchive(path: string): Promise<Result<OpenedArchive>> 
       const content = files.find((entry) => entry.filename === 'project.json');
       if (!manifest || !content) throw new Error('Missing project archive manifest or content.');
       const rawManifest: unknown = JSON.parse(await readTextEntry(manifest, 4096));
-      z.object({
-        format: z.literal('prezi'),
-        version: z.literal(1),
-        sceneVersion: z.literal(1),
-      }).parse(rawManifest);
+      const { version } = z
+        .object({
+          format: z.literal('prezi'),
+          version: z.union([z.literal(1), z.literal(2)]),
+          sceneVersion: z.literal(1),
+        })
+        .parse(rawManifest);
       const rawProject: unknown = JSON.parse(await readTextEntry(content, 8 * 1024 * 1024));
       const project = projectSchema.parse(rawProject);
+      if (version === 1 && projectArchiveVersion(project) === 2)
+        throw new Error('Connected content needs a version 2 project archive.');
       if (new Set(project.slides.map((slide) => slide.id)).size !== project.slides.length)
         throw new Error('Slide IDs must be unique.');
       const sourceEntries = files.filter((entry) => entry.filename.startsWith('source/'));

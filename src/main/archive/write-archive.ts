@@ -8,6 +8,7 @@ import { projectAssets } from '../../shared/project-assets';
 import runtime from '../../../package.json';
 import { archiveResources } from './archive-resources';
 import { builtInSceneSources } from '../../shared/scene-sources';
+import { projectArchiveVersion } from '../../shared/project';
 import type { Project } from '../../shared/project';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
@@ -29,7 +30,7 @@ export async function writeArchive(
       new TextReader(
         JSON.stringify({
           format: 'prezi',
-          version: 1,
+          version: projectArchiveVersion(project),
           sceneVersion: 1,
           dependencies: runtime.dependencies,
         }),
