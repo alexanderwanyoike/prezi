@@ -2,6 +2,8 @@ import { app, BrowserWindow, protocol } from 'electron';
 import { join } from 'node:path';
 import { integrateAppImage } from './desktop/appimage-menu';
 import { registerVoiceIpc } from './media/register-voice-ipc';
+import { ExportJobs } from './export/export-jobs';
+import { exportVoiceScene } from './export/export-voice-scene';
 import { SnapshotAssets } from './export/snapshot-assets';
 import { VoicePresentationAudio } from './voice/voice-presentation-audio';
 import { registerVoicePresentationIpc } from './voice/register-voice-presentation-ipc';
@@ -73,6 +75,7 @@ const transcriptionJobs = new TranscriptionJobs(owner, (path, take, signal, star
 );
 const workspace = new WorkspaceOwner(owner);
 let mcp: McpConnection | undefined;
+let exportJobs: ExportJobs | undefined;
 let sceneJobs: SceneJobs | undefined;
 let previewJobs: PreviewJobs | undefined;
 let transitionJobs: TransitionJobs | undefined;
@@ -147,7 +150,22 @@ async function openWindow(): Promise<void> {
     transitionJobs?.dispose();
     app.quit();
   });
+  exportJobs = new ExportJobs(
+    () => owner.snapshot().revision,
+    (request, signal, progress, started) =>
+      exportVoiceScene(
+        owner,
+        mediaWork,
+        snapshotAssets,
+        request,
+        window.webContents.mainFrame.osProcessId,
+        signal,
+        progress,
+        started,
+      ),
+  );
   const connected = await startMcp(owner, app.getPath('userData'), workspace, {
+    exports: exportJobs,
     scenes: sceneJobs,
     previews: previewJobs,
     transitions: transitionJobs,
@@ -233,7 +251,7 @@ app.on('will-quit', (event) => {
       voiceReviewAudio.dispose(),
       voicePresentationAudio.dispose(),
       voiceProposalJobs.dispose(),
-      snapshotAssets.dispose(),
+      (exportJobs?.dispose() ?? Promise.resolve()).then(() => snapshotAssets.dispose()),
     ]).then(() => owner.dispose()),
   ]).then((results) => {
     results.forEach((result) => {

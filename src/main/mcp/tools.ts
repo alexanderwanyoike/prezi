@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { isAbsolute } from 'node:path';
 import type { JobServices } from './job-services';
 import { assetCreditSchema } from '../../shared/asset-credit';
+import { registerExportTools } from './export-tools';
 import { registerVoiceTimelineTools } from './voice-timeline-tools';
 import { registerVoiceProposalTools } from './voice-proposal-tools';
 import { registerCutSuggestionTools } from './cut-suggestion-tools';
@@ -288,7 +289,8 @@ export function createToolServer(
       (input) => changed(owner[direction](input.expectedRevision, input.requestId)),
     );
   });
-  const { scenes, previews, transitions, transcriptions, cuts, proposals } = services;
+  const { scenes, previews, transitions, transcriptions, cuts, proposals, exports } = services;
+  if (exports) registerExportTools(server, exports);
   if (previews) registerPreviewTools(server, previews);
   if (transitions) registerTransitionTools(server, transitions);
   if (transcriptions) registerTranscriptionTools(server, owner, transcriptions);

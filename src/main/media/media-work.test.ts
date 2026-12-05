@@ -215,3 +215,20 @@ test.skipIf(!linux)(
     }
   },
 );
+
+test('allows an encoder to flush beyond the input watchdog after EOF', async () => {
+  const { signal } = new AbortController();
+  const result = await runMediaTool(
+    {
+      command: process.execPath,
+      args: [
+        '-e',
+        "process.stdin.resume();process.stdin.on('end',()=>setTimeout(()=>console.log('flushed'),31000))",
+      ],
+      timeoutMs: 40000,
+      input: (write) => write(Buffer.from('frame')),
+    },
+    signal,
+  );
+  expect(result).toMatchObject({ ok: true, value: { stdout: 'flushed\n' } });
+}, 45000);
