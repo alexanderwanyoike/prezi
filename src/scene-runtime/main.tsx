@@ -1,9 +1,10 @@
 import { createRoot } from 'react-dom/client';
-import { useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
+import { createElement, useEffect, useLayoutEffect, useRef, useState, useMemo } from 'react';
 import type { ComponentType } from 'react';
 import { Player } from '@remotion/player';
 import type { PlayerRef } from '@remotion/player';
 import { z } from 'zod';
+import { useCurrentFrame } from 'remotion';
 import { sampleTransition } from './sample-transition';
 import { SlideScene } from '../renderer/presentation/SlideScene';
 import type { Slide } from '../shared/project';
@@ -13,7 +14,7 @@ import { useProjectFonts } from '../renderer/useProjectFonts';
 import { stageFrameLimit } from '../shared/presentation/stage-clock';
 import { runtimeMessageSchema } from '../shared/scene-runtime';
 import type { RuntimeState, RuntimeDefinition, RuntimeEvent } from '../shared/scene-runtime';
-import { sceneContext } from './context';
+import { sceneContext, useScene } from './context';
 import { SceneBoundary } from './SceneBoundary';
 import '@fontsource-variable/manrope';
 import '@fontsource/ibm-plex-mono/400.css';
@@ -28,6 +29,22 @@ interface SceneProps extends Record<string, unknown> {
   reveals: readonly string[];
   hasMedia: boolean;
   props: RuntimeState['properties'];
+}
+interface TrackedSceneProps extends SceneProps {
+  sceneComponent: ComponentType<SceneProps>;
+}
+function TrackedScene({ sceneComponent: Scene, ...props }: TrackedSceneProps): React.JSX.Element {
+  const frame = useCurrentFrame();
+  const {
+    state: { probeId },
+  } = useScene();
+  useLayoutEffect(() => {
+    if (probeId) {
+      document.documentElement.dataset.renderedFrame = String(frame);
+      document.documentElement.dataset.renderedProbe = probeId;
+    }
+  }, [frame, probeId]);
+  return createElement(Scene, props);
 }
 const moduleSchema = z.object({
   default: z.custom<ComponentType<SceneProps>>((value) => typeof value === 'function'),
@@ -108,6 +125,26 @@ function Runtime(): React.JSX.Element | null {
         });
         return;
       }
+      if (message.type === 'prezi:seek') {
+        setState((current) =>
+          current?.stage
+            ? {
+                ...current,
+                probeId: message.probeId,
+                stage: {
+                  ...current.stage,
+                  playing: false,
+                  clock: {
+                    ...current.stage.clock,
+                    seekFrame: message.frame,
+                    seekVersion: current.stage.clock.seekVersion + 1,
+                  },
+                },
+              }
+            : current,
+        );
+        return;
+      }
       setState(message.state);
       if (message.type === 'prezi:preset') {
         setLoaded({
@@ -177,13 +214,33 @@ function Runtime(): React.JSX.Element | null {
   }, [loaded, connected, stageSeekVersion]);
   useEffect(() => {
     if (!loaded || !state || !fonts.ready) return undefined;
-    let timer = requestAnimationFrame(() => {
-      timer = requestAnimationFrame(() => {
-        if (document.documentElement.dataset.state !== 'error') {
-          document.documentElement.dataset.state = 'ready';
-          emit({ type: 'prezi:status', state: 'ready', reveal: state.reveal });
+    let timer = 0;
+    const reportReady = () => {
+      const { dataset } = document.documentElement;
+      if (dataset.state === 'error') return;
+      const frame = state.stage?.clock.seekFrame ?? state.probeFrame ?? 0;
+      if (state.probeId) {
+        if (
+          dataset.renderedProbe !== state.probeId ||
+          dataset.renderedFrame !== String(frame) ||
+          ![...document.images].every((image) => image.complete && image.naturalWidth > 0)
+        ) {
+          timer = requestAnimationFrame(reportReady);
+          return;
         }
+        dataset.readyProbe = state.probeId;
+        dataset.readyFrame = String(frame);
+      }
+      dataset.state = 'ready';
+      emit({
+        type: 'prezi:status',
+        state: 'ready',
+        reveal: state.reveal,
+        ...(state.probeId ? { probeId: state.probeId, frame } : {}),
       });
+    };
+    timer = requestAnimationFrame(() => {
+      timer = requestAnimationFrame(reportReady);
     });
     return () => {
       cancelAnimationFrame(timer);
@@ -256,9 +313,10 @@ function Runtime(): React.JSX.Element | null {
           <div className="composition-transform">
             <Player
               ref={player}
-              component={Scene}
+              component={TrackedScene}
               errorFallback={sceneError}
               inputProps={{
+                sceneComponent: Scene,
                 theme: {
                   ...presentationTheme(state.theme),
                   fontFamily: presentationFont(presentationTheme(state.theme).bodyFont),

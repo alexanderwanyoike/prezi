@@ -4,6 +4,12 @@ import { z } from 'zod';
 import type { ProjectImage } from '../../shared/project-image';
 import type { ProjectFont } from '../../shared/fonts';
 import type { PresentationTheme } from '../../shared/presentation-theme';
+import {
+  stageTimeline,
+  validationFrames,
+  timelineClock,
+} from '../../shared/presentation/stage-timeline';
+import { seekConnectedFrame, waitForConnectedFrame } from '../rendering/connected-frame';
 import { withIsolatedRenderer } from '../rendering/with-isolated-renderer';
 import type { SceneJobRequest } from '../../shared/scene-jobs';
 import type { Slide } from '../../shared/project';
@@ -35,7 +41,12 @@ export async function validateScene(
   images?: ProjectImage[],
 ): Promise<Result<void>> {
   if (signal.aborted) return failure('CANCELLED', 'Scene validation was cancelled.');
-  const deadline = 20000 + (slide.reveals.length + 1) * 12 * 100;
+  const timeline = slide.stage ? stageTimeline(slide.stage.steps) : undefined;
+  if (timeline && !timeline.ok) return timeline;
+  const samples = timeline?.ok ? validationFrames(timeline.value) : [];
+  const first = samples[0];
+  const initialRequest = first ? { probeId: crypto.randomUUID(), frame: first.frame } : undefined;
+  const deadline = 20000 + (first ? samples.length * 150 : (slide.reveals.length + 1) * 12 * 100);
   return withIsolatedRenderer(
     signal,
     {
@@ -62,7 +73,16 @@ export async function validateScene(
         body: slide.body,
         reveal: 0,
         reveals: slide.reveals,
-        probeFrame: 0,
+        ...(timeline?.ok && slide.stage && initialRequest
+          ? {
+              stage: {
+                steps: slide.stage.steps,
+                clock: timelineClock(timeline.value, initialRequest.frame),
+                playing: false,
+              },
+              probeId: initialRequest.probeId,
+            }
+          : { probeFrame: 0 }),
         properties: request.properties,
         media: slide.media ?? null,
         editing: false,
@@ -74,6 +94,23 @@ export async function validateScene(
       await window.webContents.executeJavaScript(
         `document.documentElement.dataset.state='waiting';window.postMessage(${JSON.stringify({ type: 'prezi:load', code, definition: { id: request.candidate.id, name: request.candidate.name, fields: request.candidate.fields, layers: request.candidate.layers }, state })},'*');`,
       );
+      if (first && initialRequest) {
+        const initial = await waitForConnectedFrame(window, initialRequest, signal);
+        const identify = (sample: typeof first, result: Result<void>): Result<void> =>
+          result.ok
+            ? result
+            : failure(
+                result.error.code,
+                `${sample.step.name} at ${String(sample.elapsedMs)} ms: ${result.error.message}`,
+              );
+        if (!initial.ok) return identify(first, initial);
+        return samples.slice(1).reduce<Promise<Result<void>>>(async (previous, sample) => {
+          const result = await previous;
+          return result.ok
+            ? identify(sample, await seekConnectedFrame(window, sample.frame, signal))
+            : result;
+        }, Promise.resolve(initial));
+      }
       const initial = await waitForScene(window);
       if (!initial.ok) return initial;
       const probe = async (reveal: number, frame: number): Promise<Result<void>> => {

@@ -29,6 +29,7 @@ export const runtimeStateSchema = z.object({
   reveal: z.number().int().min(0).max(30),
   reveals: z.array(z.string().max(2000)).max(30).optional(),
   probeFrame: z.number().int().min(0).max(11).optional(),
+  probeId: z.uuid().optional(),
   stage: z
     .object({
       steps: connectedStepsSchema,
@@ -64,6 +65,11 @@ export const runtimeMessageSchema = z.discriminatedUnion('type', [
     state: runtimeStateSchema,
   }),
   z.object({ type: z.literal('prezi:update'), state: runtimeStateSchema }),
+  z.object({
+    type: z.literal('prezi:seek'),
+    frame: z.number().int().min(0).max(stageFrameLimit),
+    probeId: z.uuid(),
+  }),
 ]);
 export const runtimeEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('prezi:heartbeat') }),
@@ -77,6 +83,8 @@ export const runtimeEventSchema = z.discriminatedUnion('type', [
     type: z.literal('prezi:status'),
     state: z.enum(['ready', 'error']),
     reveal: z.number().int().min(0).max(30).optional(),
+    frame: z.number().int().min(0).max(stageFrameLimit).optional(),
+    probeId: z.uuid().optional(),
     message: z.string().max(2000).optional(),
   }),
   z.object({ type: z.literal('prezi:select'), layer: z.string().max(32) }),
