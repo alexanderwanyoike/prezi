@@ -61,6 +61,7 @@ export function CustomScenePlayer({
             steps: scene.slide.stage.steps,
             clock: scene.stageClock ?? initialStageClock(scene.slide.stage.steps),
             playing: !still && scene.stageClock !== undefined && !scene.stageClock.held,
+            ...(scene.voiceTrack && !still ? { voice: scene.voiceTrack } : {}),
           },
         }
       : {}),

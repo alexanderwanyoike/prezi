@@ -5,6 +5,7 @@ import { fontSchema } from './fonts';
 import { projectImageSchema, projectImageLimit } from './project-image';
 import { mediaSchema, mediaPatchSchema } from './media';
 import { slideSchema } from './project';
+import { voiceTrackSchema } from './voice-playback';
 import { connectedStepsSchema } from './connected-stage';
 import { stageClockSchema, stageFrameLimit } from './presentation/stage-clock';
 
@@ -35,6 +36,7 @@ export const runtimeStateSchema = z.object({
       steps: connectedStepsSchema,
       clock: stageClockSchema,
       playing: z.boolean(),
+      voice: voiceTrackSchema.optional(),
     })
     .optional(),
   properties: sceneValuesSchema,

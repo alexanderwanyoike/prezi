@@ -1,4 +1,4 @@
-import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { access, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
@@ -6,6 +6,7 @@ import { voiceRecording } from '../../../tests/fixtures/voice-recording';
 import { ProjectOwner } from '../project/project-owner';
 import { MediaWork } from '../media/media-work';
 import { RenderWork } from '../source/render-work';
+import { VoicePresentationAudio } from './voice-presentation-audio';
 import { VoiceReviewAudio } from './voice-review-audio';
 import { VoiceProposalJobs } from './voice-proposal-jobs';
 
@@ -16,6 +17,7 @@ test('only approved proposal phrases enter shared history and archive', async ()
   const reopened = new ProjectOwner();
   const jobs = new VoiceProposalJobs(owner, work);
   const review = new VoiceReviewAudio(owner, jobs, work);
+  const playback = new VoicePresentationAudio(owner, work);
   try {
     const slide = owner.snapshot().project.slides[0];
     if (!slide) throw new Error('Missing slide');
@@ -132,6 +134,37 @@ test('only approved proposal phrases enter shared history and archive', async ()
     expect(owner.snapshot().project.slides[0]?.stage?.links).toEqual([
       { ...link, needsCheck: false },
     ]);
+    const voice = await playback.prepare({ slideId: slide.id, expectedRevision: before + 2 });
+    if (!voice.ok) throw new Error(voice.error.message);
+    expect(voice.value.timeline.starts[1]).toMatchObject({ stepId: step.id, startMs: 100 });
+    const voiceFile = playback.path(voice.value.id);
+    if (!voiceFile) throw new Error('Missing joined voice');
+    await playback.release(voice.value.id);
+    await expect(access(voiceFile)).rejects.toThrow();
+    const valid = join(directory, 'valid.prezi');
+    const validMoved = join(directory, 'valid-moved.prezi');
+    expect((await owner.save(valid)).ok).toBe(true);
+    await rename(valid, validMoved);
+    expect((await reopened.open(validMoved, 0)).ok).toBe(true);
+    const reopenedPlayback = new VoicePresentationAudio(reopened, work);
+    try {
+      const restored = await reopenedPlayback.prepare({
+        slideId: slide.id,
+        expectedRevision: reopened.snapshot().revision,
+      });
+      expect(restored).toMatchObject({ ok: true, value: { timeline: { durationMs: 350 } } });
+      const missing = reopened.mediaPath(take.id);
+      if (!missing) throw new Error('Missing take file');
+      await rm(missing);
+      expect(
+        await reopenedPlayback.prepare({
+          slideId: slide.id,
+          expectedRevision: reopened.snapshot().revision,
+        }),
+      ).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    } finally {
+      await reopenedPlayback.dispose();
+    }
     const second = first.map((phrase) => ({
       ...phrase,
       firstWord: 1,
@@ -163,6 +196,9 @@ test('only approved proposal phrases enter shared history and archive', async ()
     expect(owner.snapshot().project.slides[0]?.stage?.links).toEqual([
       { ...link, needsCheck: true },
     ]);
+    expect(await playback.prepare({ slideId: slide.id, expectedRevision: next + 1 })).toMatchObject(
+      { ok: false, error: { code: 'INVALID_INPUT' } },
+    );
     expect(owner.undo(next + 1).ok).toBe(true);
     expect(owner.snapshot().project.slides[0]?.stage?.phrases).toEqual(first);
     expect(owner.snapshot().project.slides[0]?.stage?.links).toEqual([
@@ -216,7 +252,7 @@ test('only approved proposal phrases enter shared history and archive', async ()
     const moved = join(directory, 'moved.prezi');
     expect((await owner.save(saved)).ok).toBe(true);
     await rename(saved, moved);
-    expect((await reopened.open(moved, 0)).ok).toBe(true);
+    expect((await reopened.open(moved, reopened.snapshot().revision)).ok).toBe(true);
     expect(reopened.snapshot().project.slides[0]?.stage?.phrases).toEqual(second);
     expect(reopened.snapshot().project.slides[0]?.stage?.links).toEqual([
       { ...link, needsCheck: true },
@@ -240,6 +276,7 @@ test('only approved proposal phrases enter shared history and archive', async ()
     ).toMatchObject({ ok: true });
     expect(reopened.snapshot().project.slides.map(({ id }) => id)).toEqual([newId]);
   } finally {
+    await playback.dispose();
     await review.dispose();
     await jobs.dispose();
     await owner.dispose();

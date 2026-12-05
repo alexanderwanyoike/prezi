@@ -156,6 +156,15 @@ export default function Scene(){
       'read_voice_timeline',
     );
     const approvedRevision = second.revision + 1;
+    await page.getByRole('button', { name: 'Present', exact: true }).click();
+    const presentation = page.getByRole('region', { name: 'Presentation stage' });
+    await expect(presentation).toHaveAttribute('data-busy', 'false');
+    await expect(page.getByRole('button', { name: 'Play voice', exact: true })).toBeDisabled();
+    await expect(page.getByText('First: No spoken word is linked.', { exact: true })).toBeVisible();
+    await page.keyboard.press('Space');
+    await expect(presentation).toHaveAttribute('data-step', firstStep);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Present', exact: true })).toBeVisible();
     const timeline = (expectedRevision: number) =>
       client.callTool({ name: 'read_voice_timeline', arguments: { slideId, expectedRevision } });
     expect((await timeline(approvedRevision)).structuredContent).toMatchObject({
@@ -260,6 +269,26 @@ export default function Scene(){
     await capture(0, openingId, 'voice-opening.jpg', [124, 48, 48]);
     await capture(500, firstStep, 'voice-first.jpg', [48, 124, 48]);
     await capture(2000, secondStep, 'voice-second.jpg', [48, 48, 124]);
+    await page.getByRole('button', { name: 'Present', exact: true }).click();
+    await expect(presentation).toHaveAttribute('data-busy', 'false');
+    await page.getByRole('button', { name: 'Play voice', exact: true }).click();
+    await expect(presentation).toHaveAttribute('data-mode', 'voice');
+    const voiceFrame = presentation.frameLocator('iframe');
+    await expect(voiceFrame.locator('audio')).toHaveCount(1);
+    await expect(presentation).toHaveAttribute('data-step', firstStep);
+    await expect(presentation).toHaveAttribute('data-step', secondStep);
+    const audioPath = await voiceFrame.locator('audio').getAttribute('src');
+    if (!audioPath) throw new Error('Missing voice audio');
+    await page.screenshot({ path: test.info().outputPath('voice-playback.png') });
+    await page.getByRole('button', { name: 'Live mode', exact: true }).click();
+    await expect(presentation).toHaveAttribute('data-mode', 'live');
+    await expect(presentation).toHaveAttribute('data-step', openingId);
+    await expect(voiceFrame.locator('audio')).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate(async (url) => (await fetch(url)).status, audioPath))
+      .toBe(404);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Present', exact: true })).toBeVisible();
   } finally {
     await close();
   }

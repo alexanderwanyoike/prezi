@@ -82,6 +82,7 @@ export function App(): React.JSX.Element {
     return (
       <PresentationView
         project={snapshot.project}
+        revision={snapshot.revision}
         exit={(message) => {
           setPresentationError(message ?? null);
           setPresenting(false);

@@ -7,15 +7,17 @@ import { presentationAction } from '../../shared/presentation/keyboard';
 import { ANIMATION_MS, ScenePlayer } from './ScenePlayer';
 import { TransitionLayer } from './TransitionLayer';
 import type { SlideMotion } from './TransitionLayer';
+import { useVoicePresentation } from './useVoicePresentation';
 import { useConnectedClock } from './useConnectedClock';
 import { usePresentationStep } from './usePresentationStep';
 import type { SceneProps } from './SlideScene';
 
 interface Props {
   project: Project;
+  revision: number;
   exit: (error?: string) => void;
 }
-export function PresentationView({ project, exit }: Props): React.JSX.Element {
+export function PresentationView({ project, revision, exit }: Props): React.JSX.Element {
   const { transitionMs } = presentationTheme(project.theme);
   const [position, setPosition] = useState(() => startPosition(project));
   const [outgoing, setOutgoing] = useState<SceneProps | null>(null);
@@ -40,7 +42,9 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
   const connected = useConnectedClock(slide);
   const moveConnected = connected.move;
   const { heldClock, depart } = connected;
-  const stepId = connected.clock?.starts.at(-1)?.stepId;
+  const voice = useVoicePresentation(slide?.id, revision, !!slide?.stage?.phrases);
+  const voiceMode = voice.plan !== null;
+  const stepId = voiceMode ? voice.stepId : connected.clock?.starts.at(-1)?.stepId;
   const activeSlideId = slide?.id;
   const sceneReady = useCallback(() => {
     if (activeSlideId) ready(activeSlideId, reveal);
@@ -82,7 +86,7 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
   }, [exit]);
   const move = useCallback(
     (direction: 'advance' | 'back'): void => {
-      if (locked()) return;
+      if (locked() || voiceMode) return;
       if (moveConnected(direction)) return;
       const next = navigate(project, position, direction);
       if (next.slideId === position.slideId && next.reveal === position.reveal) return;
@@ -119,6 +123,7 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
       begin,
       moveConnected,
       heldClock,
+      voiceMode,
       depart,
     ],
   );
@@ -156,8 +161,9 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
     fonts: project.fonts,
     images: project.images,
     reveal,
-    stageClock: connected.clock,
-    onStageFrame: connected.recordFrame,
+    stageClock: voiceMode ? voice.clock : connected.clock,
+    voiceTrack: voice.plan?.track,
+    onStageFrame: voiceMode ? voice.recordFrame : connected.recordFrame,
     slideNumber: index + 1,
     slideCount: project.slides.length,
     definition: project.scenes?.[slide.scene?.definitionId ?? ''],
@@ -171,6 +177,8 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
           data-slide={index + 1}
           data-reveal={reveal}
           data-busy={busy}
+          data-mode={voiceMode ? 'voice' : 'live'}
+          data-step={stepId}
         >
           {[...(outgoing ? [outgoing] : []), scene].map((layer) => {
             const leaving = layer.slide.id !== slide.id;
@@ -180,7 +188,7 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
                 playing={playing}
                 generation={generation}
                 leaving={leaving}
-                key={layer.slide.id}
+                key={`${layer.slide.id}:${voiceMode ? 'voice' : 'live'}`}
               >
                 <ScenePlayer
                   scene={layer}
@@ -192,20 +200,60 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
           })}
         </section>
       </div>
+      {!voiceMode && slide.stage?.phrases && (voice.timeline?.problems.length || voice.error) ? (
+        <div className="voice-playback-problems" role="status">
+          {voice.error && <p>{voice.error}</p>}
+          {voice.timeline?.problems.map((problem) => (
+            <p key={`${problem.stepId ?? 'track'}:${problem.code}`}>{problem.message}</p>
+          ))}
+        </div>
+      ) : null}
       <div className="presenter-toolbar">
         <button type="button" onClick={leave}>
           <X size={14} />
           Back to editor
         </button>
         <span className="presenter-hint">
-          SPACE / NEXT <span>·</span> ← / BACK <span>·</span> ESC / LEAVE
+          {voiceMode ? (
+            'VOICE PLAYBACK'
+          ) : (
+            <>
+              SPACE / NEXT <span>·</span> ← / BACK <span>·</span> ESC / LEAVE
+            </>
+          )}
         </span>
         <div>
+          {slide.stage?.phrases &&
+            (voiceMode ? (
+              <button
+                type="button"
+                onClick={() => {
+                  voice.stop();
+                  connected.reset();
+                }}
+              >
+                Live mode
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={
+                  busy || voice.loading || !voice.timeline || voice.timeline.problems.length > 0
+                }
+                onClick={() => {
+                  void voice.start().then((started) => {
+                    if (started) connected.reset();
+                  });
+                }}
+              >
+                {voice.loading ? 'Preparing voice' : 'Play voice'}
+              </button>
+            ))}
           <button
             type="button"
             className="icon-button"
             aria-label={slide.stage ? 'Previous step' : 'Previous reveal'}
-            disabled={busy}
+            disabled={busy || voiceMode}
             onClick={() => {
               move('back');
             }}
@@ -219,7 +267,7 @@ export function PresentationView({ project, exit }: Props): React.JSX.Element {
             type="button"
             className="icon-button"
             aria-label={slide.stage ? 'Next step' : 'Next reveal'}
-            disabled={busy}
+            disabled={busy || voiceMode}
             onClick={() => {
               move('advance');
             }}

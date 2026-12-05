@@ -58,6 +58,16 @@ export function useConnectedClock(slide: Slide | undefined) {
     [clock],
   );
 
+  const reset = useCallback(() => {
+    frame.current = { slideId, value: 0 };
+    latest.current = steps ? initialStageClock(steps) : undefined;
+    setEntries((previous) => {
+      const updated = new Map(previous);
+      updated.delete(slideId);
+      return updated;
+    });
+  }, [slideId, steps]);
+
   const depart = useCallback(
     (nextSlideId: string, direction: 'advance' | 'back'): void => {
       const { current } = latest;
@@ -80,5 +90,5 @@ export function useConnectedClock(slide: Slide | undefined) {
     [slideId],
   );
 
-  return { clock, move, recordFrame, heldClock, depart };
+  return { clock, move, recordFrame, heldClock, depart, reset };
 }

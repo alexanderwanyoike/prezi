@@ -4,7 +4,7 @@ import type { ComponentType } from 'react';
 import { Player } from '@remotion/player';
 import type { PlayerRef } from '@remotion/player';
 import { z } from 'zod';
-import { useCurrentFrame } from 'remotion';
+import { Html5Audio, useCurrentFrame } from 'remotion';
 import { sampleTransition } from './sample-transition';
 import { SlideScene } from '../renderer/presentation/SlideScene';
 import type { Slide } from '../shared/project';
@@ -12,6 +12,7 @@ import type { PresentationTheme } from '../shared/presentation-theme';
 import { presentationFont, presentationTheme } from '../shared/presentation-theme';
 import { useProjectFonts } from '../renderer/useProjectFonts';
 import { stageFrameLimit } from '../shared/presentation/stage-clock';
+import { voiceSyncToleranceSeconds } from '../shared/presentation/voice-timeline';
 import { runtimeMessageSchema } from '../shared/scene-runtime';
 import type { RuntimeState, RuntimeDefinition, RuntimeEvent } from '../shared/scene-runtime';
 import { sceneContext, useScene } from './context';
@@ -33,19 +34,6 @@ interface SceneProps extends Record<string, unknown> {
 interface TrackedSceneProps extends SceneProps {
   sceneComponent: ComponentType<SceneProps>;
 }
-function TrackedScene({ sceneComponent: Scene, ...props }: TrackedSceneProps): React.JSX.Element {
-  const frame = useCurrentFrame();
-  const {
-    state: { probeId },
-  } = useScene();
-  useLayoutEffect(() => {
-    if (probeId) {
-      document.documentElement.dataset.renderedFrame = String(frame);
-      document.documentElement.dataset.renderedProbe = probeId;
-    }
-  }, [frame, probeId]);
-  return createElement(Scene, props);
-}
 const moduleSchema = z.object({
   default: z.custom<ComponentType<SceneProps>>((value) => typeof value === 'function'),
 });
@@ -56,6 +44,33 @@ function failed(message: string): void {
   document.documentElement.dataset.state = 'error';
   document.documentElement.dataset.error = message.slice(0, 2000);
   emit({ type: 'prezi:status', state: 'error', message: message.slice(0, 2000) });
+}
+function TrackedScene({ sceneComponent: Scene, ...props }: TrackedSceneProps): React.JSX.Element {
+  const frame = useCurrentFrame();
+  const {
+    state: { probeId, stage },
+  } = useScene();
+  useLayoutEffect(() => {
+    if (probeId) {
+      document.documentElement.dataset.renderedFrame = String(frame);
+      document.documentElement.dataset.renderedProbe = probeId;
+    }
+  }, [frame, probeId]);
+  return (
+    <>
+      {createElement(Scene, props)}
+      {stage?.voice && (
+        <Html5Audio
+          src={stage.voice.url}
+          acceptableTimeShiftInSeconds={voiceSyncToleranceSeconds}
+          pauseWhenBuffering
+          onError={() => {
+            failed('The approved voice audio could not play.');
+          }}
+        />
+      )}
+    </>
+  );
 }
 function sceneError({ error }: { error: Error }): React.JSX.Element {
   failed(error.message);
@@ -331,7 +346,9 @@ function Runtime(): React.JSX.Element | null {
               }}
               compositionWidth={1920}
               compositionHeight={1080}
-              durationInFrames={connected ? stageFrameLimit + 1 : 12}
+              durationInFrames={
+                connected ? (state.stage?.voice?.frameCount ?? stageFrameLimit + 1) : 12
+              }
               fps={30}
               autoPlay={connected ? !!stagePlaying : probeFrame === undefined}
               initialFrame={connected ? (stageSeekFrame ?? 0) : (probeFrame ?? 0)}
