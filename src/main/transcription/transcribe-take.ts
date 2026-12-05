@@ -11,6 +11,9 @@ import { locateMediaTool } from '../media/media-tool-path';
 import { audioInputArgs } from '../media/audio-input';
 import { whisperConfig } from './whisper-config';
 import { parseWhisperOutput, whisperOutputLimit } from './whisper-output';
+import { pauseFilter, speechLengthMs, speechParts } from './speech-parts';
+import { writeSpeechWav } from './speech-wav';
+import { recordingWords } from './recording-words';
 
 export class TranscribeTake {
   constructor(
@@ -43,7 +46,8 @@ export class TranscribeTake {
         let directory: string | undefined;
         try {
           directory = await mkdtemp(join(tmpdir(), 'prezi-transcribe-'));
-          const wav = join(directory, 'converted.wav');
+          const raw = join(directory, 'converted.raw');
+          const wav = join(directory, 'speech.wav');
           const prefix = join(directory, 'words');
           const converted = await tool({
             command: 'ffmpeg',
@@ -59,13 +63,19 @@ export class TranscribeTake {
               '1',
               '-ar',
               '16000',
+              '-af',
+              pauseFilter,
+              '-f',
+              's16le',
               '-c:a',
               'pcm_s16le',
-              wav,
+              raw,
             ],
             timeoutMs: 120000,
           });
           if (!converted.ok) return converted;
+          const parts = speechParts(converted.value.stdout, take.durationMs);
+          await writeSpeechWav(raw, parts, wav);
           const transcribed = await tool({
             command: cli.value,
             args: [
@@ -92,7 +102,12 @@ export class TranscribeTake {
           const json = `${prefix}.json`;
           if ((await stat(json)).size > whisperOutputLimit)
             return failure('INVALID_INPUT', 'Whisper output exceeds 16 MiB.');
-          return parseWhisperOutput(await readFile(json, 'utf8'), take.durationMs);
+          // Whisper gives times in 10 ms steps, so the last word can end after the speech.
+          const words = parseWhisperOutput(
+            await readFile(json, 'utf8'),
+            speechLengthMs(parts) + 10,
+          );
+          return words.ok ? { ok: true, value: recordingWords(words.value, parts) } : words;
         } catch {
           return failure('IO_ERROR', 'Whisper did not produce a readable transcript.');
         } finally {
