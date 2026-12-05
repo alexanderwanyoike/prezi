@@ -530,3 +530,11 @@ p.editable-scene-text:empty {
   margin: 5px 0 0;
   padding-left: 16px;
 }
+
+.inspector-section progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.export-path {
+  overflow-wrap: anywhere;
+}

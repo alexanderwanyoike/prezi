@@ -2,6 +2,7 @@ import { app, BrowserWindow, protocol } from 'electron';
 import { join } from 'node:path';
 import { integrateAppImage } from './desktop/appimage-menu';
 import { registerVoiceIpc } from './media/register-voice-ipc';
+import { registerExportIpc } from './export/register-export-ipc';
 import { ExportJobs } from './export/export-jobs';
 import { exportVoiceScene } from './export/export-voice-scene';
 import { SnapshotAssets } from './export/snapshot-assets';
@@ -152,7 +153,7 @@ async function openWindow(): Promise<void> {
   });
   exportJobs = new ExportJobs(
     () => owner.snapshot().revision,
-    (request, signal, progress, started) =>
+    (request, signal, progress, started, replaceExisting) =>
       exportVoiceScene(
         owner,
         mediaWork,
@@ -162,8 +163,10 @@ async function openWindow(): Promise<void> {
         signal,
         progress,
         started,
+        replaceExisting,
       ),
   );
+  registerExportIpc(window, owner, exportJobs);
   const connected = await startMcp(owner, app.getPath('userData'), workspace, {
     exports: exportJobs,
     scenes: sceneJobs,

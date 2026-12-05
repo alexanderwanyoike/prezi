@@ -1,4 +1,4 @@
-import { lstat, link, mkdtemp, rm, copyFile } from 'node:fs/promises';
+import { lstat, link, mkdtemp, rename, rm, copyFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, extname, isAbsolute, join } from 'node:path';
 import { failure } from '../../shared/result';
@@ -12,6 +12,7 @@ interface Mp4Input {
   audio: string;
   frames: number;
   durationMs: number;
+  replaceExisting?: boolean;
 }
 export interface EncodedMp4 {
   path: string;
@@ -32,13 +33,12 @@ export async function encodeMp4(
   if (cancelled()) return failure('CANCELLED', 'Video export cancelled.');
   let directory: string | undefined;
   try {
-    const exists = await lstat(input.path)
-      .then(() => true)
-      .catch((error: unknown) => {
-        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return false;
-        throw error;
-      });
-    if (exists) return failure('CONFLICT', 'The output file already exists.');
+    const existing = await lstat(input.path).catch((error: unknown) => {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (existing && (!input.replaceExisting || !existing.isFile()))
+      return failure('CONFLICT', 'The output file already exists.');
     directory = await mkdtemp(join(dirname(input.path), '.prezi-export-'));
     const temporary = join(directory, 'video.mp4');
     const result = await tool({
@@ -104,27 +104,39 @@ export async function encodeMp4(
     if (!checked.ok) return checked;
     if (cancelled()) return failure('CANCELLED', 'Video export cancelled.');
     try {
-      const copied = await link(temporary, input.path)
-        .then(() => false)
-        .catch(async (error: unknown) => {
-          if (
-            !(error instanceof Error) ||
-            !('code' in error) ||
-            !['EPERM', 'EXDEV', 'ENOTSUP', 'EOPNOTSUPP', 'EACCES'].includes(String(error.code))
-          )
-            throw error;
-          if (cancelled()) throw new Error('Video export cancelled.');
-          await copyFile(temporary, input.path, constants.COPYFILE_EXCL);
-          return true;
-        });
-      if (copied && cancelled()) {
-        const removed = await rm(input.path, { force: true }).then(
-          () => true,
-          () => false,
-        );
-        return removed
-          ? failure('CANCELLED', 'Video export cancelled.')
-          : failure('IO_ERROR', 'Could not remove the cancelled video export.');
+      if (existing && input.replaceExisting) {
+        const current = await lstat(input.path);
+        if (
+          current.dev !== existing.dev ||
+          current.ino !== existing.ino ||
+          current.mtimeMs !== existing.mtimeMs ||
+          current.size !== existing.size
+        )
+          return failure('CONFLICT', 'The existing output file changed during export.');
+        await rename(temporary, input.path);
+      } else {
+        const copied = await link(temporary, input.path)
+          .then(() => false)
+          .catch(async (error: unknown) => {
+            if (
+              !(error instanceof Error) ||
+              !('code' in error) ||
+              !['EPERM', 'EXDEV', 'ENOTSUP', 'EOPNOTSUPP', 'EACCES'].includes(String(error.code))
+            )
+              throw error;
+            if (cancelled()) throw new Error('Video export cancelled.');
+            await copyFile(temporary, input.path, constants.COPYFILE_EXCL);
+            return true;
+          });
+        if (copied && cancelled()) {
+          const removed = await rm(input.path, { force: true }).then(
+            () => true,
+            () => false,
+          );
+          return removed
+            ? failure('CANCELLED', 'Video export cancelled.')
+            : failure('IO_ERROR', 'Could not remove the cancelled video export.');
+        }
       }
     } catch (error) {
       if (cancelled()) return failure('CANCELLED', 'Video export cancelled.');

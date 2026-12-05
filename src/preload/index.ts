@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import { exportJobResultSchema, exportLatestResultSchema } from '../shared/export';
 import { voiceTimelineResultSchema, voicePlaybackResultSchema } from '../shared/voice-playback';
 import { voiceProposalsResultSchema, voiceAuditionResultSchema } from '../shared/voice-review';
 import {
@@ -231,6 +232,9 @@ const bridge: DesktopBridge = {
   },
   replaceMedia: (id) => request('project:replaceMedia', id),
   replaceFont: (id) => request('project:replaceFont', id),
+  exportLatest: () => voiceRequest('export:latest', exportLatestResultSchema),
+  startExport: (input) => voiceRequest('export:start', exportJobResultSchema, input),
+  cancelExport: (id) => voiceRequest('export:cancel', exportJobResultSchema, id),
   voiceTimeline: (input) => voiceRequest('voice:timeline', voiceTimelineResultSchema, input),
   prepareVoicePlayback: (input) => voiceRequest('voice:prepare', voicePlaybackResultSchema, input),
   cancelVoicePreparation: () => voiceRequest('voice:cancelPreparation', booleanResultSchema),

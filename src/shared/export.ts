@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { appErrorSchema } from './result';
+import { appErrorSchema, resultSchema } from './result';
 
 export const exportRequestSchema = z.object({
   requestId: z.string().min(1).max(100).startsWith('export:'),
@@ -22,3 +22,6 @@ export const exportJobSchema = z.object({
   error: appErrorSchema.optional(),
 });
 export type ExportJob = z.infer<typeof exportJobSchema>;
+
+export const exportJobResultSchema = resultSchema(exportJobSchema);
+export const exportLatestResultSchema = resultSchema(exportJobSchema.nullable());

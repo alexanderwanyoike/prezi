@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
+import { ExportPanel } from './ExportPanel';
 import { VoiceReviewPanel } from './VoiceReviewPanel';
 import { VoiceTakes } from './VoiceTakes';
 import type { VoiceTake } from '../shared/voice-take';
@@ -65,6 +66,7 @@ export function SlideInspector({
         <span className="small muted">{(index + 1).toString().padStart(2, '0')}</span>
       </div>
       <div className="inspector-body">
+        <ExportPanel slideId={slide.id} revision={revision} connected={!!slide.stage} busy={busy} />
         <VoiceTakes takes={voiceTakes} add={addTake} busy={busy} />
         {slide.stage && (
           <VoiceReviewPanel
