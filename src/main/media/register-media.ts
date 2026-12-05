@@ -13,6 +13,7 @@ export function registerMedia(
   window: BrowserWindow,
   owner: ProjectOwner,
   voicePath?: (id: string) => string | undefined,
+  snapshotPath?: (snapshotId: string, id: string) => string | undefined,
 ): void {
   protocol.handle('prezi-media', async (request) => {
     const url = new URL(request.url);
@@ -23,7 +24,16 @@ export function registerMedia(
       !['GET', 'HEAD'].includes(request.method)
     )
       return new Response('Invalid media request', { status: 400 });
-    const path = url.hostname === 'voice' ? voicePath?.(id.data) : owner.mediaPath(id.data);
+    const snapshotId = url.searchParams.get('snapshot');
+    if (
+      snapshotId !== null &&
+      (url.hostname !== 'asset' || !z.uuid().safeParse(snapshotId).success)
+    )
+      return new Response('Invalid asset snapshot', { status: 400 });
+    let path: string | undefined;
+    if (url.hostname === 'voice') path = voicePath?.(id.data);
+    else if (snapshotId !== null) path = snapshotPath?.(snapshotId, id.data);
+    else path = owner.mediaPath(id.data);
     if (!path) return new Response('Media not found', { status: 404 });
     try {
       const { size } = await stat(path);

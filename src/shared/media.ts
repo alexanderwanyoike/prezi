@@ -30,8 +30,8 @@ export const mediaPatchSchema = mediaPropertiesSchema
   .extend({ frame: mediaFrameFields.partial().optional() });
 export type MediaPatch = z.infer<typeof mediaPatchSchema>;
 export type MediaAsset = z.infer<typeof mediaSchema>;
-export function mediaUrl(id: string): string {
-  return `prezi-media://asset/${id}`;
+export function mediaUrl(id: string, snapshotId?: string): string {
+  return `prezi-media://asset/${id}${snapshotId ? `?snapshot=${snapshotId}` : ''}`;
 }
 
 export function mediaFrame(media: MediaAsset): z.infer<typeof mediaFrameSchema> {

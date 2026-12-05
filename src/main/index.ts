@@ -2,6 +2,7 @@ import { app, BrowserWindow, protocol } from 'electron';
 import { join } from 'node:path';
 import { integrateAppImage } from './desktop/appimage-menu';
 import { registerVoiceIpc } from './media/register-voice-ipc';
+import { SnapshotAssets } from './export/snapshot-assets';
 import { VoicePresentationAudio } from './voice/voice-presentation-audio';
 import { registerVoicePresentationIpc } from './voice/register-voice-presentation-ipc';
 import { VoiceReviewAudio } from './voice/voice-review-audio';
@@ -60,6 +61,7 @@ protocol.registerSchemesAsPrivileged([
 
 const renderWork = new RenderWork();
 const mediaWork = new MediaWork(renderWork);
+const snapshotAssets = new SnapshotAssets();
 const owner = new ProjectOwner(mediaWork);
 const cutSuggestionJobs = new CutSuggestionJobs(owner, mediaWork);
 const voiceProposalJobs = new VoiceProposalJobs(owner, mediaWork);
@@ -163,6 +165,7 @@ async function openWindow(): Promise<void> {
     window,
     owner,
     (id) => voiceReviewAudio.path(id) ?? voicePresentationAudio.path(id),
+    (snapshotId, id) => snapshotAssets.path(snapshotId, id),
   );
   registerVoicePresentationIpc(window, owner, voicePresentationAudio);
   registerVoiceReviewIpc(window, voiceProposalJobs, voiceReviewAudio);
@@ -230,6 +233,7 @@ app.on('will-quit', (event) => {
       voiceReviewAudio.dispose(),
       voicePresentationAudio.dispose(),
       voiceProposalJobs.dispose(),
+      snapshotAssets.dispose(),
     ]).then(() => owner.dispose()),
   ]).then((results) => {
     results.forEach((result) => {

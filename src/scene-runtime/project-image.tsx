@@ -19,7 +19,7 @@ export function ProjectImage({
   if (failedId === id) throw new Error(`Could not load project image: ${image.name}`);
   return (
     <img
-      src={mediaUrl(image.id)}
+      src={mediaUrl(image.id, state.assetSnapshotId)}
       alt={alt ?? image.name}
       style={style}
       onError={() => {

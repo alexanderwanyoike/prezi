@@ -7,11 +7,13 @@ import { SceneVideo } from './SceneVideo';
 
 export function SceneMedia({
   media,
+  snapshotId,
   active,
   autoplay,
   editing,
 }: {
   media: MediaAsset;
+  snapshotId?: string | undefined;
   active: boolean;
   autoplay: boolean;
   editing?: FrameEditing | undefined;
@@ -28,7 +30,7 @@ export function SceneMedia({
       )}
       {!failed && media.kind === 'image' && (
         <img
-          src={mediaUrl(media.id)}
+          src={mediaUrl(media.id, snapshotId)}
           alt={media.name}
           draggable={false}
           style={{ width: '100%', height: '100%', objectFit: media.fit ?? 'contain' }}
@@ -39,6 +41,7 @@ export function SceneMedia({
       )}
       {!failed && media.kind === 'video' && (
         <SceneVideo
+          snapshotId={snapshotId}
           media={media}
           active={active}
           autoplay={autoplay}
