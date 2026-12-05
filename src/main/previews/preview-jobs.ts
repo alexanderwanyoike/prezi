@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { previewImageSchema, previewKey, previewRequestSchema } from '../../shared/preview';
 import type { PreviewJob, PreviewImage } from '../../shared/preview';
+import { readVoiceTimeline } from '../voice/read-voice-timeline';
+import { voicePreviewPlan } from '../../shared/presentation/voice-timeline';
 import { stagePreviewPlan } from '../../shared/presentation/stage-timeline';
 import type { StagePreviewPlan } from '../../shared/presentation/stage-timeline';
 import type { Project } from '../../shared/project';
@@ -43,6 +45,8 @@ export class PreviewJobs {
       return failure('CONFLICT', 'Read the latest project revision before capturing.');
     const slide = snapshot.project.slides.find((item) => item.id === request.slideId);
     if (!slide) return failure('NOT_FOUND', 'The slide no longer exists.');
+    if (request.voiceTimeMs !== undefined && !slide.stage?.phrases)
+      return failure('INVALID_INPUT', 'This stage has no approved voice track.');
     if (request.stepId && !slide.stage)
       return failure('INVALID_INPUT', 'This slide has no connected stage.');
     if (slide.stage && request.reveal > 0)
@@ -51,7 +55,10 @@ export class PreviewJobs {
       request.stepId && request.timeMs !== undefined
         ? { stepId: request.stepId, timeMs: request.timeMs }
         : undefined;
-    const plan = slide.stage ? stagePreviewPlan(slide.stage.steps, target) : undefined;
+    const plan =
+      slide.stage && request.voiceTimeMs === undefined
+        ? stagePreviewPlan(slide.stage.steps, target)
+        : undefined;
     if (plan && !plan.ok) return plan;
     const connected = plan?.ok ? plan.value : undefined;
     if (request.reveal > slide.reveals.length)
@@ -64,6 +71,7 @@ export class PreviewJobs {
       key: previewKey(snapshot.project, slide),
       revision: snapshot.revision,
       state: 'queued',
+      ...(request.voiceTimeMs !== undefined ? { voiceTimeMs: request.voiceTimeMs } : {}),
       ...(connected
         ? { stepId: connected.stepId, timeMs: connected.timeMs, frame: connected.frame }
         : {}),
@@ -74,8 +82,24 @@ export class PreviewJobs {
     this.trim();
     void this.work
       .run(
-        () =>
-          this.capture(snapshot.project, slide.id, request.reveal, controller.signal, connected),
+        async () => {
+          if (request.voiceTimeMs === undefined)
+            return this.capture(
+              snapshot.project,
+              slide.id,
+              request.reveal,
+              controller.signal,
+              connected,
+            );
+          const timeline = await readVoiceTimeline(this.owner, slide.id, snapshot.revision);
+          if (!timeline.ok) return timeline;
+          const planned = voicePreviewPlan(timeline.value, request.voiceTimeMs);
+          if (!planned.ok) return planned;
+          job.stepId = planned.value.stepId;
+          job.timeMs = planned.value.timeMs;
+          job.frame = planned.value.frame;
+          return this.capture(snapshot.project, slide.id, 0, controller.signal, planned.value);
+        },
         controller.signal,
         () => {
           job.state = 'rendering';

@@ -12,10 +12,16 @@ export const previewRequestSchema = z
     reveal: z.number().int().min(0).max(30).default(0),
     stepId: z.uuid().optional(),
     timeMs: z.number().int().min(0).max(3_600_000).optional(),
+    voiceTimeMs: z.number().int().min(0).max(3_600_000).optional(),
   })
   .refine(
     (request) => (request.stepId === undefined) === (request.timeMs === undefined),
     'A connected preview needs both the step ID and time.',
+  )
+  .refine(
+    (request) =>
+      request.voiceTimeMs === undefined || (request.stepId === undefined && request.reveal === 0),
+    'A voice preview uses only an absolute voice time.',
   );
 export const previewImageSchema = z.object({
   dataUrl: z.string().startsWith('data:image/jpeg;base64,').max(1400000),
@@ -31,6 +37,7 @@ export const previewJobSchema = z.object({
   stepId: z.uuid().optional(),
   timeMs: z.number().int().nonnegative().optional(),
   frame: z.number().int().nonnegative().optional(),
+  voiceTimeMs: z.number().int().nonnegative().optional(),
   image: previewImageSchema.optional(),
   error: z.object({ code: z.string(), message: z.string() }).optional(),
 });

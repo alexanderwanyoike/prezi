@@ -8,6 +8,8 @@ import { voiceProposalRequestSchema } from '../../shared/voice-proposal';
 import type { VoiceProposalJob } from '../../shared/voice-proposal';
 import { failure } from '../../shared/result';
 import type { Result } from '../../shared/result';
+import { linkedWords } from './linked-words';
+import { reconcileVoiceLinks } from './reconcile-links';
 import { checkPhraseRegistration, checkPhraseTimes } from './validate-phrases';
 
 interface RecordEntry {
@@ -56,8 +58,8 @@ export class VoiceProposalJobs {
         'CONFLICT',
         'Read the latest project revision before proposing a voice track.',
       );
-    if (!snapshot.project.slides.find(({ id }) => id === request.slideId)?.stage)
-      return failure('NOT_FOUND', 'Choose a connected stage for the voice proposal.');
+    const stage = snapshot.project.slides.find(({ id }) => id === request.slideId)?.stage;
+    if (!stage) return failure('NOT_FOUND', 'Choose a connected stage for the voice proposal.');
     const takes = snapshot.project.takes ?? [];
     const registered = checkPhraseRegistration(request.phrases, takes);
     if (!registered.ok) return registered;
@@ -80,6 +82,12 @@ export class VoiceProposalJobs {
     )
       .then(async (checked) => {
         if (!checked.ok) return checked;
+        if (stage.links) {
+          const lookup = await linkedWords(request.phrases, stage.links, (id) =>
+            this.owner.readTranscript(id),
+          );
+          job.links = reconcileVoiceLinks(stage, request.phrases, lookup);
+        }
         return joinVoice(
           this.work,
           {
@@ -152,6 +160,7 @@ export class VoiceProposalJobs {
       entry.job.slideId,
       expectedRevision,
       entry.job.phrases,
+      entry.job.links,
     );
     if (result.ok) this.stop(id, 'approved');
     else entry.job.state = 'complete';

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { voiceLinkInputsSchema } from './voice-link';
 import { transcriptReferenceSchema } from './transcript';
 import { voiceTakeSchema, voiceTakeLimit } from './voice-take';
 import { projectImageSchema, projectImageLimit } from './project-image';
@@ -96,6 +97,21 @@ export const projectSchema = z
         });
     });
     project.slides.forEach((slide) => {
+      slide.stage?.links?.forEach((link) => {
+        const { stage } = slide;
+        const phrase = stage?.phrases?.find(({ id }) => id === link.phraseId);
+        if (
+          !stage?.steps.slice(1).some(({ id }) => id === link.stepId) ||
+          (!link.needsCheck &&
+            (!phrase ||
+              link.wordPosition < phrase.firstWord ||
+              link.wordPosition > phrase.lastWord))
+        )
+          context.addIssue({
+            code: 'custom',
+            message: 'Voice links need valid step and phrase identities.',
+          });
+      });
       slide.stage?.phrases?.forEach((phrase) => {
         const take = project.takes?.find(({ id }) => id === phrase.takeId);
         if (
@@ -191,6 +207,11 @@ export const editRequestSchema = z.object({
           type: z.literal('setStageSteps'),
           slideId: z.uuid(),
           steps: connectedStepsSchema.nullable(),
+        }),
+        z.object({
+          type: z.literal('setStageLinks'),
+          slideId: z.uuid(),
+          links: voiceLinkInputsSchema,
         }),
         z.object({
           type: z.literal('updateSlide'),

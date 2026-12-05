@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { MediaWork } from '../media/media-work';
 import { RenderWork } from '../source/render-work';
 import { voicePhrasesSchema } from '../../shared/voice-phrase';
+import type { VoiceLink } from '../../shared/voice-link';
 import type { VoicePhrase } from '../../shared/voice-phrase';
 import { voiceTakeLimit } from '../../shared/voice-take';
 import { readTranscriptFile } from '../transcription/transcript-file';
@@ -133,6 +134,7 @@ export class ProjectOwner {
     slideId: string,
     expectedRevision: number,
     phrases: readonly VoicePhrase[],
+    links?: VoiceLink[],
   ): Result<ProjectSnapshot> {
     if (this.restarting || this.fileBusy || expectedRevision !== this.revision)
       return failure('CONFLICT', 'The project changed before voice approval.');
@@ -144,7 +146,9 @@ export class ProjectOwner {
     const next = {
       ...this.project,
       slides: this.project.slides.map((item) =>
-        item.id === slideId ? { ...slide, stage: { ...stage, phrases: checked.data } } : item,
+        item.id === slideId
+          ? { ...slide, stage: { ...stage, phrases: checked.data, ...(links ? { links } : {}) } }
+          : item,
       ),
     };
     if (!projectSchema.safeParse(next).success)

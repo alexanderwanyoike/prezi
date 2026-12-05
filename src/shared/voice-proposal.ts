@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { voiceLinksSchema } from './voice-link';
 import { voicePhrasesSchema } from './voice-phrase';
 import { appErrorSchema } from './result';
 
@@ -16,6 +17,7 @@ export const voiceProposalJobSchema = z.object({
   phrases: voicePhrasesSchema,
   state: z.enum(['queued', 'running', 'complete', 'failed', 'cancelled', 'stale', 'approved']),
   durationMs: z.number().int().positive().optional(),
+  links: voiceLinksSchema.optional(),
   error: appErrorSchema.optional(),
 });
 export type VoiceProposalJob = z.infer<typeof voiceProposalJobSchema>;

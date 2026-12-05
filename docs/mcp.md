@@ -124,3 +124,11 @@ Call `propose_voice_track` with a `proposal:` request ID, the current revision, 
 Poll `read_job` with the proposal ID. Completed proposals contain the exact phrase list and audio length. The audio is a temporary WAV file. A project revision change marks an active proposal stale and deletes its audio. `cancel_job` discards a proposal. The project and Undo history do not change. Proposals and their temporary audio are lost on exit. The agent can propose, but cannot approve a track. Only the owner can approve it in Prezi.
 
 Only the owner interface can approve a voice proposal. The Voice review section compares the current and proposed WAV files one at a time. Approve saves exactly the played proposal in `slide.stage.phrases` in one Undo action. Reject changes no saved content. A stale proposal cannot be approved. Generic project edits cannot add, remove or replace approved phrases; changing connected steps preserves them. A slide with approved voice cannot be deleted or duplicated through a generic edit. Shared Undo and Redo remain available.
+
+## Link steps to words
+
+Use the `setStageLinks` operation in `edit_project` with the current revision and an array of `stepId`, `phraseId` and zero-based `wordPosition`. Each step after the opening needs one link to a word in an approved phrase. Phrase IDs distinguish repeated parts of the same recording. The operation does not edit the phrases. A voice approval updates phrases and any affected links in one Undo action.
+
+Use `read_voice_timeline` with a slide ID and the current revision. It reports the total duration, frame count, exact step start times and any missing, cut, flagged or out-of-order links. Start time is the length of all earlier phrases plus the word start minus the phrase start. The opening starts at zero; later steps start on the first 30 fps frame at or after their linked word.
+
+Use `capture_preview` with absolute `voiceTimeMs` instead of `stepId` and `timeMs`. The preview uses the same voice timeline at the corresponding frame. It fails when any link has a problem. Fix the links before trying voice-led playback or export.
